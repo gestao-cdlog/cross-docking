@@ -65,6 +65,12 @@ Testes automáticos: `python manage.py test operacao`.
 **Coletor:** no Chrome do coletor, abra `https://SEU-ENDERECO/coletor/`, entre e use "Adicionar à tela inicial".
 Configure o leitor (DataWedge na Zebra, Scanner Settings na Honeywell) em modo teclado com **Enter** no fim da leitura.
 
+**Câmera do celular:** ao lado de cada campo de bipagem (Recebimento, Carregamento, Staging e Consulta) há um botão de câmera. A câmera fica aberta no topo da tela e cada código lido é enviado como uma bipagem; depois de cada leitura ela espera 1,2 s para não contar a mesma caixa duas vezes. No Android usa o leitor nativo do Chrome; no iPhone carrega a biblioteca ZXing (Apache-2.0, em `operacao/static/coletor/vendor/`). **A câmera só funciona em HTTPS** (ou em `localhost`).
+
+Para testar a câmera com o sistema rodando no seu computador (http, rede local):
+- **Android (Chrome):** abra `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, coloque o endereço do computador (ex.: `http://192.168.1.103:8000`), ative e reinicie o Chrome.
+- **iPhone ou qualquer celular:** crie um endereço HTTPS temporário com o Cloudflare Tunnel: `brew install cloudflared` e `cloudflared tunnel --url http://localhost:8000`. Ele mostra um endereço `https://...trycloudflare.com`. Rode o sistema com `CSRF_TRUSTED_ORIGINS=https://*.trycloudflare.com python manage.py runserver 0.0.0.0:8000` e abra no celular o endereço que o tunnel mostrou, terminando em `/coletor/`.
+
 **Impressora de etiquetas:** para "Sem etiqueta", informe o IP da Zebra no cadastro da doca (porta 9100, ZPL).
 
 ## Pontos a confirmar com a operação

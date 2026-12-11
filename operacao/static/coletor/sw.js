@@ -1,6 +1,6 @@
 /* Guarda a tela do coletor para abrir mesmo sem rede. A API nunca vai para o cache. */
-const CACHE = "coletor-v1";
-const ARQUIVOS = ["/coletor/", "/static/coletor/coletor.js", "/static/coletor/coletor.css", "/static/coletor/manifest.webmanifest", "/static/coletor/icone.svg"];
+const CACHE = "coletor-v2";
+const ARQUIVOS = ["/coletor/", "/static/coletor/coletor.js", "/static/coletor/camera.js", "/static/coletor/coletor.css", "/static/coletor/manifest.webmanifest", "/static/coletor/icone.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

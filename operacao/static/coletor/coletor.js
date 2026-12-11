@@ -88,7 +88,8 @@
   }
   function focar() {
     const campo = { menu: "consulta", bipar: "codigo", staging: "s-codigo" }[estado.tela];
-    if (campo && !document.querySelector("dialog[open]")) setTimeout(() => $(campo).focus(), 50);
+    // com a câmera ligada não foca o campo, senão o teclado do celular cobre a tela
+    if (campo && !window.cameraLigada && !document.querySelector("dialog[open]")) setTimeout(() => $(campo).focus(), 50);
   }
   document.addEventListener("click", (e) => {
     const destino = e.target.closest("[data-ir]");
@@ -296,7 +297,7 @@
   }
   function pintarStaging() {
     $("s-atual").textContent = estado.staging || "nenhum";
-    $("s-label").firstChild.textContent = estado.staging ? "Volume (ou outro staging para trocar)" : "Código do staging";
+    $("s-label").firstElementChild.textContent = estado.staging ? "Volume (ou outro staging para trocar)" : "Código do staging";
     $("s-cont").textContent = estado.stagingCont;
   }
   async function validarStaging(codigo, silencioso) {
@@ -345,9 +346,9 @@
   // ------------------------------------------------------------ início
   async function iniciar() {
     atualizarRede();
+    ir("menu");
     const r = await chamar("GET", "/api/eu/");
     if (r.dados) $("quem").textContent = r.dados.nome + (r.dados.equipe ? " · " + r.dados.equipe : "");
-    ir("menu");
     enviarFila();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/coletor/sw.js").catch(() => {});
   }
