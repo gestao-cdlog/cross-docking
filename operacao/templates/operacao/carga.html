@@ -3,7 +3,7 @@
 {% block conteudo %}
 <div class="topo"><div><h1>Carga {{ carga.codigo }} {% include "operacao/_status.html" with s=carga.status texto=carga.get_status_display %}</h1>
 <p class="sub">{{ carga.rota }} · staging {{ carga.rota.staging }} · {{ carga.veiculo }} · {{ carga.motorista }} · doca {{ carga.doca }}</p></div>
-<div class="acoes">{% if carga.status == 'EXP' %}<a class="btn" href="{% url 'romaneio' carga.pk %}" target="_blank">Imprimir romaneio</a><a class="btn p" href="{% url 'ssw' carga.pk %}">Arquivo SSW (XML das notas)</a>{% endif %}
+<div class="acoes">{% if carga.status == 'LIB' or carga.status == 'CAR' %}<a class="btn" href="{% url 'separacao' carga.pk %}" target="_blank">Mapa de separação</a>{% endif %}{% if carga.status == 'EXP' %}<a class="btn" href="{% url 'romaneio' carga.pk %}" target="_blank">Imprimir romaneio</a><a class="btn p" href="{% url 'ssw' carga.pk %}">Arquivo SSW (XML das notas)</a>{% endif %}
 {% if carga.status == 'LIB' %}<form method="post">{% csrf_token %}<button class="btn" name="acao" value="montagem">Voltar para montagem</button></form>{% endif %}</div></div>
 
 <div class="kpis">

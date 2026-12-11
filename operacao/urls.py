@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import api, cadastros, relatorios, views
+from . import api, cadastros, enderecos, relatorios, views
 
 urlpatterns = [
     path("", views.inicio, name="inicio"),
@@ -14,6 +14,9 @@ urlpatterns = [
     path("cargas/<int:pk>/romaneio/", views.romaneio, name="romaneio"),
     path("cargas/<int:pk>/ssw/", views.arquivo_ssw, name="ssw"),
     path("pendencias/", views.pendencias, name="pendencias"),
+    path("enderecos/", enderecos.enderecos, name="enderecos"),
+    path("enderecos/etiquetas/", enderecos.etiquetas, name="etiquetas"),
+    path("cargas/<int:pk>/separacao/", views.separacao, name="separacao"),
     path("rastrear/", views.rastrear, name="rastrear"),
     path("relatorios/", relatorios.relatorio, name="relatorios"),
     path("relatorios/<slug:nome>/", relatorios.relatorio, name="relatorio"),

@@ -87,7 +87,7 @@ def _volumes_json(volumes):
              "chave": v.nota.chave, "nf": v.nota.numero,
              "seq": v.sequencia, "qtd": v.nota.qtd_volumes, "status": v.status,
              "rota": f"{v.nota.rota.codigo} {v.nota.rota.nome}" if v.nota.rota else "SEM ROTA",
-             "staging": servicos.destino_staging(v)} for v in volumes.select_related("nota__rota")]
+             "staging": servicos.destino_staging(v), "local": v.staging} for v in volumes.select_related("nota__rota")]
 
 
 @api
@@ -142,9 +142,10 @@ def ordem_finalizar(request, pk):
 def staging_validar(request):
     codigo = servicos.staging_valido(request.dados.get("staging", ""), request.filial)
     if not codigo:
-        raise ErroOperacao("Código de staging desconhecido.")
+        raise ErroOperacao("Código de staging ou posição desconhecido.")
     no_staging = Volume.objects.filter(nota__ciclo__filial=request.filial, staging=codigo, status__in=Volume.NO_CD).count()
-    return JsonResponse({"staging": codigo, "volumes": no_staging})
+    tipo = "Posição" if servicos.endereco_de(codigo, request.filial) else "Staging"
+    return JsonResponse({"staging": codigo, "tipo": tipo, "volumes": no_staging})
 
 
 @api
@@ -174,7 +175,8 @@ def cargas(request):
 @require_GET
 def carga(request, pk):
     c = get_object_or_404(Carga, pk=pk, filial=request.filial)
-    return JsonResponse({**_resumo_carga(c), "volumes": _volumes_json(c.volumes().exclude(status=Volume.FALTA))})
+    vols = c.volumes().exclude(status=Volume.FALTA).order_by(*servicos.ORDEM_SEPARACAO)
+    return JsonResponse({**_resumo_carga(c), "volumes": _volumes_json(vols)})
 
 
 @api
@@ -214,6 +216,11 @@ def desfazer(request):
 @require_GET
 def consulta(request):
     codigo = request.GET.get("codigo", "").strip()
+    local = servicos.staging_valido(codigo, request.filial) if codigo else None
+    if local:
+        itens = list(servicos.conteudo_local(local, request.filial))
+        return JsonResponse({"local": local, "caixas": sum(i["caixas"] for i in itens),
+                             "itens": [{"desc": i["descricao"] or "sem descrição", "ean": i["ean"], "caixas": i["caixas"]} for i in itens[:20]]})
     vols = Volume.objects.filter(nota__ciclo__filial=request.filial).select_related("nota__rota", "nota__carga", "nota__ciclo__cliente")
     vol = servicos._localizar(codigo, vols, [Volume.RECEBIDO, Volume.EM_STAGING])
     if not vol:

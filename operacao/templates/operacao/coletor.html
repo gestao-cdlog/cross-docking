@@ -14,9 +14,9 @@
 <!-- Menu -->
 <section id="tela-menu" class="tela">
   <button class="grande" data-ir="recebimento"><b>Recebimento</b><small>Conferir volumes na descarga</small></button>
-  <button class="grande" data-ir="staging"><b>Staging</b><small>Guardar volumes na área da rota</small></button>
+  <button class="grande" data-ir="staging"><b>Armazenar</b><small>Guardar caixas na posição palete ou no staging</small></button>
   <button class="grande" data-ir="carregamento"><b>Carregamento</b><small>Bipar volumes na entrada do veículo</small></button>
-  <form id="form-consulta" class="consulta"><label>Consulta: bipe um volume<span class="linha"><input id="consulta" autocomplete="off"><button type="button" class="cam" data-camera="consulta" aria-label="Ler com a câmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span></label></form>
+  <form id="form-consulta" class="consulta"><label>Consulta: bipe uma caixa ou uma posição<span class="linha"><input id="consulta" autocomplete="off"><button type="button" class="cam" data-camera="consulta" aria-label="Ler com a câmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span></label></form>
   <div id="res-consulta" class="cartao" hidden></div>
   <p class="rodape"><span id="fila"></span> <form method="post" action="{% url 'logout' %}" style="margin:0">{% csrf_token %}<button type="submit" style="background:none;border:0;color:#1F5FAE;font:inherit;text-decoration:underline">Sair</button></form></p>
 </section>
@@ -30,16 +30,17 @@
   <div class="contador"><b id="b-lidos">0</b><span>/ <i id="b-esp">0</i></span><small id="b-rot">lidos / esperados</small></div>
   <div id="feedback" class="feedback neutro"><b>Pronto para bipar</b><span>Aperte o gatilho do coletor</span><span></span></div>
   <form id="form-bipar"><label>Código de barras da caixa<span class="linha"><input id="codigo" autocomplete="off" autofocus><button type="button" class="cam" data-camera="codigo" aria-label="Ler com a câmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span></label></form>
+  <div id="roteiro" class="cartao roteiro" hidden><b>Onde pegar</b><ol id="roteiro-lista"></ol></div>
   <div class="botoes" id="botoes-rec"><button class="btn sec" id="b-avaria">Avaria</button><button class="btn sec" id="b-semetq">Sem etiqueta</button></div>
   <div class="botoes"><button class="btn sec" id="b-desfazer">Desfazer</button><button class="btn" id="b-finalizar">Finalizar</button></div>
 </section>
 
 <!-- Staging -->
 <section id="tela-staging" class="tela" hidden>
-  <div class="cab"><div>Staging atual: <b id="s-atual">nenhum</b></div><small id="s-sub">Bipe o código do staging (no piso) e depois os volumes.</small></div>
-  <div id="s-feedback" class="feedback neutro"><b>Bipe o staging</b><span>Depois bipe cada volume que deixar nele</span><span></span></div>
-  <form id="form-staging"><label id="s-label"><span>Código do staging</span><span class="linha"><input id="s-codigo" autocomplete="off"><button type="button" class="cam" data-camera="s-codigo" aria-label="Ler com a câmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span></label></form>
-  <div class="botoes"><button class="btn sec" id="s-trocar">Trocar staging</button></div>
+  <div class="cab"><div>Local atual: <b id="s-atual">nenhum</b></div><small id="s-sub">Bipe a etiqueta da posição palete (ou do staging) e depois as caixas que deixar nela.</small></div>
+  <div id="s-feedback" class="feedback neutro"><b>Bipe a posição</b><span>Depois bipe cada caixa que deixar nela</span><span></span></div>
+  <form id="form-staging"><label id="s-label"><span>Etiqueta da posição</span><span class="linha"><input id="s-codigo" autocomplete="off"><button type="button" class="cam" data-camera="s-codigo" aria-label="Ler com a câmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span></label></form>
+  <div class="botoes"><button class="btn sec" id="s-trocar">Trocar posição</button></div>
   <p class="dica">Guardados nesta sessão: <b id="s-cont">0</b></p>
 </section>
 

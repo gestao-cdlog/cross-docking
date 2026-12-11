@@ -339,6 +339,14 @@ def romaneio(request, pk):
 
 
 @supervisor
+def separacao(request, pk):
+    """Mapa de separação: onde está cada produto que falta carregar, na ordem dos endereços."""
+    carga = get_object_or_404(Carga.objects.select_related("rota", "veiculo", "motorista", "doca"), pk=pk, filial=request.filial)
+    return render(request, "operacao/separacao.html", {"carga": carga, "linhas": servicos.roteiro_separacao(carga),
+                                                       "agora": timezone.localtime()})
+
+
+@supervisor
 def arquivo_ssw(request, pk):
     from .ssw import arquivo_carga
 
@@ -390,7 +398,12 @@ def pendencias(request):
 def rastrear(request):
     termo = request.GET.get("q", "").strip()
     contexto = {"q": termo}
-    if termo:
+    local = servicos.staging_valido(termo, request.filial) if termo else None
+    if local:
+        contexto.update({"local": local, "conteudo": Volume.objects.filter(
+            nota__ciclo__filial=request.filial, staging=local, status__in=Volume.NO_CD
+        ).select_related("nota__ciclo__cliente", "nota__rota", "nota__carga").order_by("nota__numero", "sequencia")})
+    elif termo:
         filial = request.filial
         vols = Volume.objects.filter(nota__ciclo__filial=filial).select_related("nota__ciclo__cliente", "nota__rota", "nota__carga")
         achado = servicos.CHAVE_RE.search(termo)

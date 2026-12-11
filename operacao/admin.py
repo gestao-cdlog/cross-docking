@@ -11,7 +11,7 @@ class UsuarioAdmin(UserAdmin):
 
 
 for m in [models.Filial, models.Equipe, models.Cliente, models.Transportadora, models.Veiculo, models.Motorista,
-          models.Doca, models.Rota, models.Ciclo, models.OrdemRecebimento, models.Carga, models.NotaFiscal]:
+          models.Doca, models.Rota, models.Endereco, models.Ciclo, models.OrdemRecebimento, models.Carga, models.NotaFiscal]:
     admin.site.register(m)
 
 

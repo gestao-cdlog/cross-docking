@@ -26,7 +26,13 @@ Cargas (montagem por rota com ocupação em kg, liberação, fechamento com lacr
 Rastrear volume / NF-e (linha do tempo), Relatórios (5, todos com Excel) e Cadastros (filial, equipes, clientes, transportadoras, veículos, motoristas, docas, rotas e staging, usuários).
 
 **Coletor (Operador):** Login, Menu com Consulta, Recebimento (contador lidos/esperados, Avaria com foto, Sem etiqueta, Desfazer, Finalizar),
-Staging (bloqueia staging errado) e Carregamento (saída com falta só com login do supervisor).
+Armazenar (guarda a caixa numa posição palete ou no staging da rota) e Carregamento (mostra onde pegar cada produto; saída com falta só com login do supervisor).
+
+**Endereçamento (posições palete)**
+- Web > Endereços: gera as posições em lote informando faixas de rua, prédio, nível e posição. Formato `RR-PP-N-P` (ex.: `01-02-1-1` = rua 1, prédio 2, nível 1, posição 1).
+- Etiquetas: folha A4 (3 × 8, impressora comum) ou arquivo ZPL para Zebra 100 × 50 mm. Também imprime as etiquetas dos stagings das rotas.
+- Recebimento: o operador bipa a posição e depois as caixas que colocou nela (tela Armazenar). Qualquer caixa pode ir para qualquer posição, menos caixa com avaria.
+- Expedição: o coletor mostra "Onde pegar" com a posição de cada produto da carga, em ordem de endereço, e a web imprime o Mapa de separação da carga. Consulta e Rastrear mostram o que tem em cada posição.
 
 **Regras principais**
 - Cada bipagem grava volume, usuário, equipe, local, data e hora. Nada é apagado.
@@ -74,6 +80,8 @@ Para testar a câmera com o sistema rodando no seu computador (http, rede local)
 **Impressora de etiquetas:** para "Sem etiqueta", informe o IP da Zebra no cadastro da doca (porta 9100, ZPL).
 
 ## Pontos a confirmar com a operação
+
+- Formato do endereço (`RR-PP-N-P`) e tamanho da etiqueta (A4 3 × 8 ou Zebra 100 × 50 mm).
 
 - Os XML conferidos são todos de um cliente (Ninfa). Cliente que fature em unidade (UN) com código de barras teria uma "caixa" por unidade; vale conferir um XML de cada cliente novo.
 - Cliente novo que aparece na importação é cadastrado com prazo de saída de 2 dias; confira em Cadastros.

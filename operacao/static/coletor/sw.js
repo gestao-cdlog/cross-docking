@@ -1,5 +1,5 @@
 /* Guarda a tela do coletor para abrir mesmo sem rede. A API nunca vai para o cache. */
-const CACHE = "coletor-v2";
+const CACHE = "coletor-v3";
 const ARQUIVOS = ["/coletor/", "/static/coletor/coletor.js", "/static/coletor/camera.js", "/static/coletor/coletor.css", "/static/coletor/manifest.webmanifest", "/static/coletor/icone.svg"];
 
 self.addEventListener("install", (e) => {

@@ -1,0 +1,16 @@
+{% load static %}<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Etiquetas de endereço</title>
+<style>
+@page{size:A4;margin:8mm}
+body{margin:0;font-family:Arial,Helvetica,sans-serif}
+.folha{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+.et{height:34mm;border:1px dashed #bbb;box-sizing:border-box;padding:2mm 3mm;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;break-inside:avoid}
+.et b{font-size:26pt;letter-spacing:1px;line-height:1}
+.et small{font-size:7pt;color:#333;margin:1mm 0}
+.et svg{width:100%;height:13mm}
+.aviso{padding:10px;font-size:13px;background:#FCEFD6}
+@media print{.aviso{display:none}}
+</style></head>
+<body onload="window.print()">
+<p class="aviso">{{ etiquetas|length }} etiquetas · folha A4, 3 colunas x 8 linhas. Imprima em 100% (sem ajustar à página) em papel adesivo ou papel comum + plástico.</p>
+<div class="folha">{% for e in etiquetas %}<div class="et"><b>{{ e.codigo }}</b><small>{{ e.legenda }}</small>{{ e.barras }}</div>{% endfor %}</div>
+</body></html>
