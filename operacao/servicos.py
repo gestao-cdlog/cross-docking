@@ -335,17 +335,22 @@ def zpl_etiqueta(volume):
     )
 
 
-def imprimir_etiqueta(volume, doca):
-    """Envia ZPL para a Zebra da doca (porta 9100). Devolve o ZPL e se imprimiu."""
-    zpl = zpl_etiqueta(volume)
-    if not doca.impressora_ip:
-        return zpl, False
+def enviar_zpl(ip, zpl):
+    """Envia ZPL para uma Zebra na rede (porta 9100). Devolve se conseguiu."""
+    if not ip:
+        return False
     try:
-        with socket.create_connection((doca.impressora_ip, 9100), timeout=3) as conexao:
+        with socket.create_connection((ip, 9100), timeout=3) as conexao:
             conexao.sendall(zpl.encode("utf-8"))
-        return zpl, True
+        return True
     except OSError:
-        return zpl, False
+        return False
+
+
+def imprimir_etiqueta(volume, doca):
+    """Envia ZPL para a Zebra da doca. Devolve o ZPL e se imprimiu."""
+    zpl = zpl_etiqueta(volume)
+    return zpl, enviar_zpl(doca.impressora_ip, zpl)
 
 
 def volume_sem_etiqueta(ordem, codigo, usuario, lido_em=None):

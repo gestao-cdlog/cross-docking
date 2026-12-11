@@ -1,3 +1,4 @@
+from unittest import mock
 from datetime import datetime, time, timedelta
 
 from django.test import TestCase
@@ -281,6 +282,36 @@ class EnderecoTest(Base):
                                                 "nivel_ate": 2, "apto_de": 1, "apto_ate": 1})
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(self.filial.enderecos.count(), 6)
+
+    def test_imprime_direto_na_zebra(self):
+        import socket
+        import threading
+        servidor = socket.socket()
+        servidor.bind(("127.0.0.1", 0))
+        servidor.listen(1)
+        recebido = []
+
+        def aceitar():
+            conexao, _ = servidor.accept()
+            with conexao:
+                while dados := conexao.recv(65536):
+                    recebido.append(dados)
+
+        fio = threading.Thread(target=aceitar)
+        fio.start()
+        self.doca.impressora_ip = "127.0.0.1"
+        self.doca.save()
+        servicos.gerar_enderecos(self.filial, range(1, 2), range(1, 3), range(1, 2), range(1, 2))
+        self.client.login(username="sup", password="segredo1")
+        porta = servidor.getsockname()[1]
+        original = socket.create_connection
+        with mock.patch("operacao.servicos.socket.create_connection",
+                        lambda destino, timeout=None: original(("127.0.0.1", porta), timeout=timeout)):
+            resp = self.client.post("/enderecos/etiquetas/", {"formato": "zpl", "doca": self.doca.pk}, follow=True)
+        fio.join(5)
+        servidor.close()
+        self.assertContains(resp, "2 etiquetas enviadas")
+        self.assertEqual(b"".join(recebido).decode().count("^XA"), 2)
 
 
 class TurnoTest(Base):

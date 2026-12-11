@@ -2,7 +2,10 @@
 {% block titulo %}Endereços{% endblock %}
 {% block conteudo %}
 <div class="topo"><div><h1>Endereços do depósito</h1><p class="sub">Posições palete: rua, prédio, nível e apartamento. O código (ex.: 01-02-1-1) vai na etiqueta colada na posição.</p></div>
-<div class="acoes"><a class="btn" href="{% url 'etiquetas' %}?rua={{ rua }}&predio={{ predio }}" target="_blank">Imprimir etiquetas (A4)</a><a class="btn" href="{% url 'etiquetas' %}?rua={{ rua }}&predio={{ predio }}&formato=zpl">Etiquetas Zebra (ZPL)</a><a class="btn" href="{% url 'etiquetas' %}?stagings=1" target="_blank">Etiquetas dos stagings</a></div></div>
+<div class="acoes"><form method="post" action="{% url 'etiquetas' %}" style="display:flex;gap:6px">{% csrf_token %}<input type="hidden" name="rua" value="{{ rua }}"><input type="hidden" name="predio" value="{{ predio }}"><input type="hidden" name="formato" value="zpl">
+{% if docas %}<select class="in" name="doca">{% for d in docas %}<option value="{{ d.pk }}">Zebra da {{ d }}</option>{% endfor %}</select><button class="btn p">Imprimir etiquetas (Zebra 100 × 50)</button>
+<button class="btn" name="stagings" value="1">Etiquetas dos stagings</button>{% else %}<span class="muted" style="font-size:12px;align-self:center">Cadastre o IP da Zebra numa doca para imprimir direto.</span><a class="btn" href="{% url 'etiquetas' %}?stagings=1&formato=zpl">ZPL dos stagings</a>{% endif %}</form>
+<a class="btn" href="{% url 'etiquetas' %}?rua={{ rua }}&predio={{ predio }}&formato=zpl" title="Arquivo ZPL para mandar à Zebra por outro programa">Baixar ZPL</a><a class="btn" href="{% url 'etiquetas' %}?rua={{ rua }}&predio={{ predio }}" target="_blank" title="Folha A4 para impressora comum">A4</a></div></div>
 <div class="duas">
 <div class="card sem"><div style="padding:18px 18px 0"><h2>{{ total }} posições · {{ ocupadas }} ocupadas</h2>
 <form class="filtros"><label class="lb">Rua<select class="in" name="rua"><option value="">Todas</option>{% for r in ruas %}<option value="{{ r }}" {% if r|stringformat:"s" == rua %}selected{% endif %}>{{ r|stringformat:"02d" }}</option>{% endfor %}</select></label>

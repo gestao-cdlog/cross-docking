@@ -7,7 +7,7 @@ from django.utils.safestring import mark_safe
 
 from . import servicos
 from .codigo_barras import code128_svg
-from .models import STAGING_PENDENCIAS, Endereco, Rota, Volume
+from .models import STAGING_PENDENCIAS, Doca, Endereco, Rota, Volume
 from .util import excel, supervisor
 
 
@@ -66,6 +66,7 @@ def enderecos(request):
     return render(request, "operacao/enderecos.html", {
         "linhas": linhas[:2000], "total": len(linhas), "ocupadas": ocupadas,
         "ruas": Endereco.objects.filter(filial=request.filial).values_list("rua", flat=True).distinct().order_by("rua"),
+        "docas": Doca.objects.filter(filial=request.filial).exclude(impressora_ip=""),
         "rua": request.GET.get("rua", ""), "predio": request.GET.get("predio", ""),
     })
 
@@ -76,7 +77,10 @@ def etiquetas(request):
 
     Sem formato: folha A4 para impressora comum (3 x 8 por página).
     ?formato=zpl: arquivo para Zebra, etiqueta 100 x 50 mm.
+    POST com doca: envia o ZPL direto para a Zebra da doca (porta 9100).
     """
+    if request.method == "POST":
+        request.GET = request.POST
     if request.GET.get("stagings"):
         itens = [(r.staging, f"{r.codigo} {r.nome}") for r in Rota.objects.filter(filial=request.filial)]
         itens.append((STAGING_PENDENCIAS, "Avarias e volumes sem rota"))
@@ -91,6 +95,15 @@ def etiquetas(request):
             f"^FO40,180^BY3^BCN,170,N,N,N^FD{codigo}^FS^XZ\n"
             for codigo, legenda in itens
         )
+        if request.method == "POST":
+            doca = Doca.objects.filter(filial=request.filial, pk=request.POST.get("doca")).first()
+            if not itens:
+                messages.error(request, "Nenhuma etiqueta para imprimir.")
+            elif doca and servicos.enviar_zpl(doca.impressora_ip, zpl):
+                messages.success(request, f"{len(itens)} etiquetas enviadas para a Zebra da {doca}.")
+            else:
+                messages.error(request, "Não consegui falar com a impressora. Confira o IP da Zebra no cadastro da doca.")
+            return redirect("enderecos")
         resposta = HttpResponse(zpl, content_type="text/plain; charset=utf-8")
         resposta["Content-Disposition"] = 'attachment; filename="etiquetas-enderecos.zpl"'
         return resposta

@@ -30,7 +30,7 @@ Armazenar (guarda a caixa numa posição palete ou no staging da rota) e Carrega
 
 **Endereçamento (posições palete)**
 - Web > Endereços: gera as posições em lote informando faixas de rua, prédio, nível e posição. Formato `RR-PP-N-P` (ex.: `01-02-1-1` = rua 1, prédio 2, nível 1, posição 1).
-- Etiquetas: folha A4 (3 × 8, impressora comum) ou arquivo ZPL para Zebra 100 × 50 mm. Também imprime as etiquetas dos stagings das rotas.
+- Etiquetas: Zebra 100 × 50 mm (padrão da CDLog), enviadas direto para a Zebra cadastrada na doca (IP, porta 9100), ou baixadas em arquivo ZPL. A folha A4 (3 × 8) fica como alternativa. Também imprime as etiquetas dos stagings das rotas.
 - Recebimento: o operador bipa a posição e depois as caixas que colocou nela (tela Armazenar). Qualquer caixa pode ir para qualquer posição, menos caixa com avaria.
 - Expedição: o coletor mostra "Onde pegar" com a posição de cada produto da carga, em ordem de endereço, e a web imprime o Mapa de separação da carga. Consulta e Rastrear mostram o que tem em cada posição.
 
@@ -81,7 +81,7 @@ Para testar a câmera com o sistema rodando no seu computador (http, rede local)
 
 ## Pontos a confirmar com a operação
 
-- Formato do endereço (`RR-PP-N-P`) e tamanho da etiqueta (A4 3 × 8 ou Zebra 100 × 50 mm).
+- Formato do endereço `RR-PP-N-P` e etiqueta Zebra 100 × 50 mm: confirmados pelo Claudinei.
 
 - Os XML conferidos são todos de um cliente (Ninfa). Cliente que fature em unidade (UN) com código de barras teria uma "caixa" por unidade; vale conferir um XML de cada cliente novo.
 - Cliente novo que aparece na importação é cadastrado com prazo de saída de 2 dias; confira em Cadastros.
