@@ -348,10 +348,14 @@ class Volume(models.Model):
     nota = models.ForeignKey(NotaFiscal, on_delete=models.CASCADE, related_name="volumes")
     sequencia = models.PositiveIntegerField("sequência")
     codigo = models.CharField(
-        "código", max_length=80, unique=True,
-        help_text="Chave da NF-e + sequência (ex.: chave-001), ou a etiqueta do cliente quando conhecida.",
+        "código interno", max_length=80, unique=True,
+        help_text="Chave da NF-e + sequência (ex.: chave-001). Vai na etiqueta impressa pela CDLog.",
     )
-    etiqueta_cliente = models.CharField(max_length=80, blank=True, db_index=True)
+    # código da caixa, vindo do item da NF-e (det/prod): é o que o operador bipa
+    ean = models.CharField("código de barras (cEAN)", max_length=14, blank=True, db_index=True)
+    ean_trib = models.CharField("código de barras tributável (cEANTrib)", max_length=14, blank=True, db_index=True)
+    produto = models.CharField("código do produto (cProd)", max_length=60, blank=True, db_index=True)
+    descricao = models.CharField("descrição", max_length=120, blank=True)
     status = models.CharField(max_length=3, choices=STATUS, default=ESPERADO)
     staging = models.CharField(max_length=30, blank=True)
     avaria = models.BooleanField(default=False)

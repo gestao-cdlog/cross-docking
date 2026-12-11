@@ -1,5 +1,5 @@
 """Leitura do XML da NF-e (modelo 55) para o que o cross docking precisa."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from xml.etree import ElementTree
@@ -9,6 +9,16 @@ NS = "{http://www.portalfiscal.inf.br/nfe}"
 
 class XmlInvalido(ValueError):
     pass
+
+
+@dataclass
+class ItemNFe:
+    codigo_produto: str
+    descricao: str
+    ean: str
+    ean_trib: str
+    quantidade: Decimal
+    unidade: str
 
 
 @dataclass
@@ -27,6 +37,7 @@ class DadosNFe:
     peso_kg: Decimal
     valor: Decimal
     xml: str
+    itens: list = field(default_factory=list)
 
 
 def _txt(no, caminho):
@@ -41,6 +52,12 @@ def _dec(valor):
         return Decimal(valor or "0")
     except InvalidOperation:
         return Decimal("0")
+
+
+def _gtin(valor):
+    """Código de barras válido do item ('SEM GTIN' e vazio viram '')."""
+    valor = (valor or "").strip()
+    return valor if valor.isdigit() else ""
 
 
 def ler_nfe(conteudo: bytes) -> DadosNFe:
@@ -80,6 +97,18 @@ def ler_nfe(conteudo: bytes) -> DadosNFe:
             pass
         peso += _dec(_txt(vol, "pesoB") or _txt(vol, "pesoL"))
 
+    itens = []
+    for det in inf.findall(f"{NS}det"):
+        prod = det.find(f"{NS}prod")
+        itens.append(ItemNFe(
+            codigo_produto=_txt(prod, "cProd"),
+            descricao=_txt(prod, "xProd"),
+            ean=_gtin(_txt(prod, "cEAN")),
+            ean_trib=_gtin(_txt(prod, "cEANTrib")),
+            quantidade=_dec(_txt(prod, "qCom")),
+            unidade=_txt(prod, "uCom"),
+        ))
+
     return DadosNFe(
         chave=chave,
         numero=_txt(ide, "nNF"),
@@ -95,4 +124,5 @@ def ler_nfe(conteudo: bytes) -> DadosNFe:
         peso_kg=peso,
         valor=_dec(_txt(inf.find(f"{NS}total"), "ICMSTot/vNF")),
         xml=conteudo.decode("utf-8", errors="replace"),
+        itens=itens,
     )

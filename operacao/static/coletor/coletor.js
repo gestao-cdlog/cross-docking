@@ -160,8 +160,10 @@
 
   // ------------------------------------------------------------ validação local (para quando não há rede)
   function localizar(codigo, preferidos) {
-    let v = estado.vols.find((x) => x.codigo === codigo || (x.etiqueta && x.etiqueta === codigo));
+    let v = estado.vols.find((x) => x.codigo === codigo);
     if (v) return v;
+    const daCaixa = estado.vols.filter((x) => x.ean === codigo || x.ean_trib === codigo || x.produto === codigo);
+    if (daCaixa.length) return daCaixa.find((x) => preferidos.includes(x.status)) || daCaixa[0];
     const m = codigo.match(/\d{44}/);
     if (!m) return null;
     const daNota = estado.vols.filter((x) => x.chave === m[0]);
@@ -173,11 +175,11 @@
     const livres = carreg ? ["REC", "STG"] : ["ESP"];
     const v = localizar(codigo, livres);
     if (!v) return { cor: "vermelho", titulo: carreg ? "Volume de outra carga" : "Volume não esperado", linha1: codigo, linha2: "Guardado sem rede; confira depois." };
-    if (!livres.includes(v.status)) return { cor: "amarelo", titulo: carreg ? "Já carregado" : "Já bipado", linha1: `NF ${v.nf} · vol ${v.seq}/${v.qtd}`, linha2: "Não conta de novo." };
+    if (!livres.includes(v.status)) return { cor: "amarelo", titulo: carreg ? "Já carregado" : "Já bipado", linha1: `NF ${v.nf} · cx ${v.seq}/${v.qtd}${v.desc ? " · " + v.desc : ""}`, linha2: "Não conta de novo." };
     v.status = carreg ? "CAR" : "REC";
     return carreg
-      ? { cor: "verde", titulo: "Carregado", linha1: `NF ${v.nf} · vol ${v.seq}/${v.qtd}`, linha2: "(sem rede, será enviado)" }
-      : { cor: "verde", titulo: v.rota, linha1: `NF ${v.nf} · vol ${v.seq}/${v.qtd}`, linha2: `Levar para o staging ${v.staging} (sem rede)` };
+      ? { cor: "verde", titulo: "Carregado", linha1: `NF ${v.nf} · cx ${v.seq}/${v.qtd}${v.desc ? " · " + v.desc : ""}`, linha2: "(sem rede, será enviado)" }
+      : { cor: "verde", titulo: v.rota, linha1: `NF ${v.nf} · cx ${v.seq}/${v.qtd}${v.desc ? " · " + v.desc : ""}`, linha2: `Levar para o staging ${v.staging} (sem rede)` };
   }
 
   // ------------------------------------------------------------ bipagem

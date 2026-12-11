@@ -22,7 +22,7 @@ Na bipagem ele valida localmente contra a lista de volumes baixada da ordem ou c
 ## O que tem
 
 **Web (Supervisor):** Painel, Importar NF-e (XML em lote ou .zip), Recebimentos (chegada, faltas, sobras, resumo para imprimir),
-Cargas (montagem por rota com ocupação em kg, liberação, fechamento com lacre, romaneio, arquivo SSW), Pendências (com foto da avaria),
+Cargas (montagem por rota com ocupação em kg, liberação, fechamento com lacre, romaneio, arquivo para o SSW com os XML das notas), Pendências (com foto da avaria),
 Rastrear volume / NF-e (linha do tempo), Relatórios (5, todos com Excel) e Cadastros (filial, equipes, clientes, transportadoras, veículos, motoristas, docas, rotas e staging, usuários).
 
 **Coletor (Operador):** Login, Menu com Consulta, Recebimento (contador lidos/esperados, Avaria com foto, Sem etiqueta, Desfazer, Finalizar),
@@ -30,7 +30,8 @@ Staging (bloqueia staging errado) e Carregamento (saída com falta só com login
 
 **Regras principais**
 - Cada bipagem grava volume, usuário, equipe, local, data e hora. Nada é apagado.
-- O volume é bipado pela etiqueta (`chave-001`) ou pela chave da NF-e (44 dígitos, sozinha ou dentro da etiqueta do cliente). Pela chave, cada leitura conta o próximo volume da nota.
+- **O operador bipa o código de barras da caixa, que vem no XML da nota** (`cEAN` ou `cEANTrib` de cada item; o `cProd` também é aceito). Na importação, cada item vira tantas caixas quanto a quantidade comercial (`qCom`), e cada leitura conta a próxima caixa com aquele código. Se várias notas da ordem têm o mesmo produto, a leitura vai para a próxima nota que ainda tem caixa pendente. No staging, a caixa vai para a nota da rota daquele staging.
+- Nota cujos itens não têm código de barras (ou com quantidade quebrada, como 12,5 kg) usa os volumes do transporte (`qVol`) e é bipada pela chave da NF-e ou pela etiqueta que a CDLog imprime ("Sem etiqueta"). A importação avisa quais notas caíram nessa regra.
 - Só entra em carga a nota com a ordem concluída, todos os volumes recebidos e sem pendência.
 - Produtividade: conta na equipe cadastrada no usuário e no dia em que o turno começou (o 3º turno, 22h–7h, conta no dia em que entrou).
 
@@ -66,8 +67,7 @@ Configure o leitor (DataWedge na Zebra, Scanner Settings na Honeywell) em modo t
 
 ## Pontos a confirmar com a operação
 
-- **Layout de importação do SSW.** Hoje a carga expedida gera um CSV (chave, nota, destinatário, volumes, peso, placa, lacre) e um ZIP com os XML. Ajustamos o CSV ao layout exato do SSW quando ele for confirmado (`operacao/ssw.py`).
-- **Etiqueta dos clientes.** Se a etiqueta do cliente não traz a chave da NF-e, o volume deve ser bipado pela chave do DANFE ou etiquetado pela CDLog. Dá para cadastrar regras por cliente depois.
+- **Qual campo do XML é o código da caixa.** Hoje aceita `cEAN`, `cEANTrib` e `cProd`, e conta uma caixa por unidade de `qCom`. Se algum cliente fatura em unidade e não em caixa, a quantidade de caixas precisa vir de outro campo; vale conferir com um XML real.
 - Cliente novo que aparece na importação é cadastrado com prazo de saída de 2 dias; confira em Cadastros.
 
 ## Estrutura

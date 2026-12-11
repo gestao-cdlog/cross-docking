@@ -95,8 +95,10 @@ class FluxoTest(Base):
         self.assertFalse(carga.volumes().exclude(status=Volume.EXPEDIDO).exists())
 
         from .ssw import arquivo_carga
+        import io, zipfile
         nome, conteudo, _ = arquivo_carga(carga)
-        self.assertIn(carga.notas.first().chave, conteudo.decode("latin-1"))
+        nomes = zipfile.ZipFile(io.BytesIO(conteudo)).namelist()
+        self.assertEqual(sorted(nomes), sorted(f"{n.chave}-nfe.xml" for n in carga.notas.all()))
 
     def test_bipar_pela_chave_conta_um_volume_por_leitura(self):
         ciclo = self.importar((1, 3, "Florianópolis")).ciclos[0]
@@ -178,6 +180,46 @@ class FluxoTest(Base):
         servicos.liberar_carga(carga, self.sup)
         fora = NotaFiscal.objects.get(numero="2").volumes.first()
         self.assertEqual(servicos.bipar_carregamento(carga, fora.codigo, self.op)["cor"], "vermelho")
+
+
+class CodigoCaixaTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.rota3 = Rota.objects.create(filial=self.filial, codigo="R03", nome="Vale", staging="STG-R03", cidades="Blumenau")
+
+    def test_le_itens_e_cria_uma_caixa_por_unidade(self):
+        xml = xml_nfe(10, volumes=5, itens=[("A1", "7891000000011", 2, "Shampoo"), ("B2", "7891000000028", 3, "Sabonete")])
+        res = servicos.importar_xmls(self.filial, self.sup, [("a.xml", xml)])
+        nota = NotaFiscal.objects.get(numero="10")
+        self.assertEqual(res.volumes, 5)
+        self.assertEqual(list(nota.volumes.values_list("ean", flat=True)), ["7891000000011"] * 2 + ["7891000000028"] * 3)
+
+    def test_bipa_pelo_codigo_da_caixa_entre_notas_e_rotas(self):
+        ean = "7891000000011"
+        arquivos = [("a.xml", xml_nfe(1, cidade="Florianópolis", itens=[("A1", ean, 2, "Shampoo")])),
+                    ("b.xml", xml_nfe(2, cidade="Blumenau", itens=[("A1", ean, 1, "Shampoo")]))]
+        ciclo = servicos.importar_xmls(self.filial, self.sup, arquivos).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        cores = [servicos.bipar_recebimento(ordem, ean, self.op)["cor"] for _ in range(4)]
+        self.assertEqual(cores, ["verde", "verde", "verde", "amarelo"])
+        self.assertEqual(servicos.finalizar_recebimento(ordem, self.op)["faltas"], 0)
+        # a caixa vai para o staging bipado, se houver caixa daquele código para a rota dele
+        self.assertEqual(servicos.bipar_staging("STG-R03", ean, self.op)["cor"], "verde")
+        self.assertEqual(servicos.bipar_staging("STG-R01", ean, self.op)["cor"], "verde")
+        self.assertEqual(servicos.bipar_staging("STG-R01", ean, self.op)["cor"], "verde")
+        self.assertEqual(Volume.objects.get(nota__numero="2").staging, "STG-R03")
+        # no carregamento, conta só as caixas da carga
+        carga = servicos.criar_carga(self.filial, self.rota, self.veiculo, self.motorista, self.doca2, self.sup)
+        servicos.definir_notas(carga, [n.pk for n in servicos.notas_disponiveis(self.rota)])
+        servicos.liberar_carga(carga, self.sup)
+        cores = [servicos.bipar_carregamento(carga, ean, self.op)["cor"] for _ in range(3)]
+        self.assertEqual(cores, ["verde", "verde", "amarelo"])
+
+    def test_nota_sem_codigo_de_caixa_usa_volumes_do_transporte(self):
+        xml = xml_nfe(20, volumes=3, itens=[("A1", "SEM GTIN", 2, "Granel")])
+        res = servicos.importar_xmls(self.filial, self.sup, [("a.xml", xml)])
+        self.assertEqual(res.volumes, 3)
+        self.assertEqual(res.sem_codigo, ["NF 20"])
 
 
 class TurnoTest(Base):

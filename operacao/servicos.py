@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from django.contrib.auth import authenticate
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import (
@@ -43,6 +44,8 @@ class ResultadoImportacao:
     duplicadas: list = field(default_factory=list)
     erros: list = field(default_factory=list)
     sem_rota: list = field(default_factory=list)
+    sem_codigo: list = field(default_factory=list)
+    volumes_diferentes: list = field(default_factory=list)
     clientes_novos: list = field(default_factory=list)
 
 
@@ -103,13 +106,47 @@ def importar_xmls(filial, usuario, arquivos):
                 )
                 if rota is None:
                     resultado.sem_rota.append(f"NF {nota.numero} ({nota.cidade}/{nota.uf})")
+                caixas = caixas_da_nota(dados)
+                if caixas is None:
+                    # sem código de caixa nos itens: volumes do transp/vol, bipados pela chave ou etiqueta CDLog
+                    caixas = [None] * dados.qtd_volumes
+                    resultado.sem_codigo.append(f"NF {nota.numero}")
+                elif len(caixas) != dados.qtd_volumes:
+                    resultado.volumes_diferentes.append(f"NF {nota.numero} ({len(caixas)} caixas nos itens, {dados.qtd_volumes} no transporte)")
                 Volume.objects.bulk_create(
-                    Volume(nota=nota, sequencia=i, codigo=f"{nota.chave}-{i:03d}")
-                    for i in range(1, dados.qtd_volumes + 1)
+                    Volume(nota=nota, sequencia=i, codigo=f"{nota.chave}-{i:03d}",
+                           ean=item.ean if item else "", ean_trib=item.ean_trib if item else "",
+                           produto=item.codigo_produto[:60] if item else "", descricao=item.descricao[:120] if item else "")
+                    for i, item in enumerate(caixas, start=1)
                 )
+                if len(caixas) != nota.qtd_volumes:
+                    nota.qtd_volumes = len(caixas)
+                    nota.save(update_fields=["qtd_volumes"])
                 resultado.notas += 1
-                resultado.volumes += dados.qtd_volumes
+                resultado.volumes += len(caixas)
     return resultado
+
+
+LIMITE_CAIXAS_ITEM = 5000
+
+
+def caixas_da_nota(dados):
+    """Uma caixa por unidade comercial (qCom) de cada item que tem código de barras.
+
+    Devolve None quando a nota não serve para bipar pela caixa (item sem código
+    de barras ou quantidade quebrada, como 12,5 kg).
+    """
+    if not dados.itens:
+        return None
+    caixas = []
+    for item in dados.itens:
+        if not (item.ean or item.ean_trib):
+            return None
+        qtd = item.quantidade
+        if qtd != qtd.to_integral_value() or not 1 <= qtd <= LIMITE_CAIXAS_ITEM:
+            return None
+        caixas.extend([item] * int(qtd))
+    return caixas
 
 
 def reatribuir_rotas(ciclo):
@@ -162,12 +199,19 @@ def _registrar_leitura(usuario, etapa, resultado, codigo, lido_em=None, **extra)
 def _localizar(codigo, volumes, status_preferido):
     """Acha o volume bipado dentro de `volumes`.
 
-    1. código exato do volume ou etiqueta do cliente;
-    2. chave da NF-e (sozinha ou dentro da etiqueta): pega o próximo volume da nota
-       que ainda está em `status_preferido`; se não houver, devolve um já lido.
+    1. código interno do volume (etiqueta impressa pela CDLog);
+    2. código da caixa vindo do XML (cEAN, cEANTrib ou cProd): pega a próxima caixa
+       com esse código que ainda está em `status_preferido`; se não houver, devolve uma já lida;
+    3. chave da NF-e (para nota sem código de caixa): idem, pela nota.
     """
     codigo = codigo.strip()
-    vol = volumes.filter(codigo=codigo).first() or volumes.filter(etiqueta_cliente=codigo).first()
+    if not codigo:
+        return None
+    vol = volumes.filter(codigo=codigo).first()
+    if vol:
+        return vol
+    da_caixa = por_codigo_caixa(volumes, codigo)
+    vol = da_caixa.filter(status__in=status_preferido).first() or da_caixa.first()
     if vol:
         return vol
     achado = CHAVE_RE.search(codigo)
@@ -175,6 +219,15 @@ def _localizar(codigo, volumes, status_preferido):
         da_nota = volumes.filter(nota__chave=achado.group())
         return da_nota.filter(status__in=status_preferido).first() or da_nota.first()
     return None
+
+
+def por_codigo_caixa(volumes, codigo):
+    return volumes.filter(Q(ean=codigo) | Q(ean_trib=codigo) | Q(produto=codigo)).order_by("nota__numero", "sequencia")
+
+
+def _desc(vol):
+    texto = f"NF {vol.nota.numero} · cx {vol.sequencia}/{vol.nota.qtd_volumes}"
+    return f"{texto} · {vol.descricao[:30]}" if vol.descricao else texto
 
 
 def destino_staging(volume):
@@ -208,7 +261,7 @@ def bipar_recebimento(ordem, codigo, usuario, lido_em=None):
             return {"cor": "vermelho", "titulo": "Volume não esperado", "linha1": codigo, "linha2": msg, **_contagem_ordem(ordem)}
         if vol.status != Volume.ESPERADO:
             _registrar_leitura(usuario, Leitura.RECEBIMENTO, Leitura.REPETIDA, codigo, lido_em, ordem=ordem, volume=vol)
-            return {"cor": "amarelo", "titulo": "Já bipado", "linha1": f"NF {vol.nota.numero} · vol {vol.sequencia}/{vol.nota.qtd_volumes}",
+            return {"cor": "amarelo", "titulo": "Já bipado", "linha1": _desc(vol),
                     "linha2": "Não conta de novo.", **_contagem_ordem(ordem)}
         vol.status = Volume.RECEBIDO
         vol.recebido_em = _momento(lido_em)
@@ -219,7 +272,7 @@ def bipar_recebimento(ordem, codigo, usuario, lido_em=None):
         return {
             "cor": "verde",
             "titulo": f"{rota.codigo} {rota.nome}" if rota else "SEM ROTA",
-            "linha1": f"NF {vol.nota.numero} · vol {vol.sequencia}/{vol.nota.qtd_volumes} · {vol.nota.cidade}",
+            "linha1": f"{_desc(vol)} · {vol.nota.cidade}",
             "linha2": f"Levar para o staging {destino}",
             "volume": vol.codigo,
             **_contagem_ordem(ordem),
@@ -240,7 +293,7 @@ def registrar_avaria(ordem, codigo, usuario, foto=None, observacao=""):
         Divergencia.objects.create(tipo=Divergencia.AVARIA, ordem=ordem, volume=vol, codigo_lido=codigo,
                                    foto=foto, observacao=observacao, criada_por=usuario)
     return {"cor": "amarelo", "titulo": "Avaria registrada",
-            "linha1": f"NF {vol.nota.numero} · vol {vol.sequencia}/{vol.nota.qtd_volumes}",
+            "linha1": _desc(vol),
             "linha2": f"Levar para o staging {STAGING_PENDENCIAS}", **_contagem_ordem(ordem)}
 
 
@@ -388,7 +441,14 @@ def bipar_staging(staging, codigo, usuario, lido_em=None):
     if staging is None:
         raise ErroOperacao("Código de staging desconhecido.")
     candidatos = Volume.objects.filter(nota__ciclo__filial=filial).select_related("nota__rota")
-    vol = _localizar(codigo, candidatos, [Volume.RECEBIDO])
+    # mesma caixa (mesmo código) pode ir para rotas diferentes: prefere a que é deste staging
+    da_caixa = por_codigo_caixa(candidatos, codigo.strip())
+    if staging == STAGING_PENDENCIAS:
+        vol = (da_caixa.filter(status=Volume.PENDENCIA).exclude(staging=staging).first()
+               or da_caixa.filter(status=Volume.RECEBIDO, nota__rota__isnull=True).first())
+    else:
+        vol = da_caixa.filter(status=Volume.RECEBIDO, nota__rota__staging=staging).first()
+    vol = vol or _localizar(codigo, candidatos, [Volume.RECEBIDO])
     if vol is None:
         _registrar_leitura(usuario, Leitura.STAGING, Leitura.INVALIDA, codigo, lido_em, staging=staging, mensagem="Volume desconhecido")
         return {"cor": "vermelho", "titulo": "Volume desconhecido", "linha1": codigo, "linha2": "Leve para Pendências e avise o supervisor."}
@@ -401,18 +461,18 @@ def bipar_staging(staging, codigo, usuario, lido_em=None):
     if staging != certo:
         _registrar_leitura(usuario, Leitura.STAGING, Leitura.BLOQUEADA, codigo, lido_em, staging=staging, volume=vol,
                            mensagem=f"Staging errado; certo: {certo}")
-        return {"cor": "vermelho", "titulo": "Staging errado", "linha1": f"NF {vol.nota.numero} · vol {vol.sequencia}",
+        return {"cor": "vermelho", "titulo": "Staging errado", "linha1": _desc(vol),
                 "linha2": f"O certo é {certo}"}
     if vol.staging == staging and vol.status in (Volume.EM_STAGING, Volume.PENDENCIA):
         _registrar_leitura(usuario, Leitura.STAGING, Leitura.REPETIDA, codigo, lido_em, staging=staging, volume=vol)
-        return {"cor": "amarelo", "titulo": "Já está neste staging", "linha1": f"NF {vol.nota.numero} · vol {vol.sequencia}", "linha2": staging}
+        return {"cor": "amarelo", "titulo": "Já está neste staging", "linha1": _desc(vol), "linha2": staging}
     vol.staging = staging
     if vol.status == Volume.RECEBIDO:
         vol.status = Volume.EM_STAGING
     vol.save(update_fields=["staging", "status"])
     _registrar_leitura(usuario, Leitura.STAGING, Leitura.OK, codigo, lido_em, staging=staging, volume=vol)
     return {"cor": "verde", "titulo": f"Guardado em {staging}",
-            "linha1": f"NF {vol.nota.numero} · vol {vol.sequencia}/{vol.nota.qtd_volumes}", "linha2": vol.nota.destinatario[:40]}
+            "linha1": _desc(vol), "linha2": vol.nota.destinatario[:40]}
 
 
 # ------------------------------------------------------------------ cargas
@@ -484,12 +544,12 @@ def bipar_carregamento(carga, codigo, usuario, lido_em=None):
                     **_contagem_carga(carga)}
         if vol.status == Volume.CARREGADO:
             _registrar_leitura(usuario, Leitura.CARREGAMENTO, Leitura.REPETIDA, codigo, lido_em, carga=carga, volume=vol)
-            return {"cor": "amarelo", "titulo": "Já carregado", "linha1": f"NF {vol.nota.numero} · vol {vol.sequencia}/{vol.nota.qtd_volumes}",
+            return {"cor": "amarelo", "titulo": "Já carregado", "linha1": _desc(vol),
                     "linha2": "Não conta de novo.", **_contagem_carga(carga)}
         vol.status = Volume.CARREGADO
         vol.save(update_fields=["status"])
         _registrar_leitura(usuario, Leitura.CARREGAMENTO, Leitura.OK, codigo, lido_em, carga=carga, volume=vol)
-        return {"cor": "verde", "titulo": "Carregado", "linha1": f"NF {vol.nota.numero} · vol {vol.sequencia}/{vol.nota.qtd_volumes}",
+        return {"cor": "verde", "titulo": "Carregado", "linha1": _desc(vol),
                 "linha2": vol.nota.destinatario[:40], **_contagem_carga(carga)}
 
 

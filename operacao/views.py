@@ -108,6 +108,8 @@ def importar(request):
         for titulo, lista in [
             ("Clientes novos cadastrados com prazo padrão de 2 dias (confira em Cadastros)", res.clientes_novos),
             ("Notas sem rota para a cidade (cadastre a cidade na rota)", res.sem_rota),
+            ("Notas sem código de caixa nos itens: serão bipadas pela chave da NF-e ou etiqueta CDLog", res.sem_codigo),
+            ("Quantidade de caixas dos itens diferente dos volumes do transporte (vale a dos itens)", res.volumes_diferentes),
             ("Já importadas, ignoradas", res.duplicadas),
         ]:
             if lista:
@@ -341,7 +343,7 @@ def arquivo_ssw(request, pk):
     from .ssw import arquivo_carga
 
     carga = get_object_or_404(Carga, pk=pk, filial=request.filial)
-    nome, conteudo, tipo = arquivo_carga(carga, request.GET.get("formato", "csv"))
+    nome, conteudo, tipo = arquivo_carga(carga)
     resposta = HttpResponse(conteudo, content_type=tipo)
     resposta["Content-Disposition"] = f'attachment; filename="{nome}"'
     return resposta
@@ -393,7 +395,9 @@ def rastrear(request):
         vols = Volume.objects.filter(nota__ciclo__filial=filial).select_related("nota__ciclo__cliente", "nota__rota", "nota__carga")
         achado = servicos.CHAVE_RE.search(termo)
         nota = None
-        volume = vols.filter(Q(codigo=termo) | Q(etiqueta_cliente=termo)).first()
+        volume = vols.filter(codigo=termo).first()
+        if volume is None and not achado:
+            volume = servicos.por_codigo_caixa(vols, termo).first()
         if volume:
             nota = volume.nota
         elif achado:

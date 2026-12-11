@@ -83,7 +83,8 @@ def _resumo_ordem(o):
 
 
 def _volumes_json(volumes):
-    return [{"codigo": v.codigo, "etiqueta": v.etiqueta_cliente, "chave": v.nota.chave, "nf": v.nota.numero,
+    return [{"codigo": v.codigo, "ean": v.ean, "ean_trib": v.ean_trib, "produto": v.produto, "desc": v.descricao[:30],
+             "chave": v.nota.chave, "nf": v.nota.numero,
              "seq": v.sequencia, "qtd": v.nota.qtd_volumes, "status": v.status,
              "rota": f"{v.nota.rota.codigo} {v.nota.rota.nome}" if v.nota.rota else "SEM ROTA",
              "staging": servicos.destino_staging(v)} for v in volumes.select_related("nota__rota")]
