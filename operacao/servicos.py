@@ -15,6 +15,7 @@ from .models import (
     Ciclo,
     Cliente,
     Divergencia,
+    Endereco,
     Evento,
     Leitura,
     NotaFiscal,
@@ -31,6 +32,10 @@ class ErroOperacao(Exception):
 
 
 CHAVE_RE = re.compile(r"\d{44}")
+ORDEM_PADRAO = ("nota__numero", "sequencia")
+# no carregamento, a caixa bipada sai da primeira posição na ordem de caminhada (a que o coletor sugere)
+ORDEM_SEPARACAO = ("staging", "nota__numero", "sequencia")
+
 
 
 # ------------------------------------------------------------------ importação
@@ -211,7 +216,7 @@ def _registrar_leitura(usuario, etapa, resultado, codigo, lido_em=None, **extra)
     )
 
 
-def _localizar(codigo, volumes, status_preferido):
+def _localizar(codigo, volumes, status_preferido, ordem=ORDEM_PADRAO):
     """Acha o volume bipado dentro de `volumes`.
 
     1. código interno do volume (etiqueta impressa pela CDLog);
@@ -225,7 +230,7 @@ def _localizar(codigo, volumes, status_preferido):
     vol = volumes.filter(codigo=codigo).first()
     if vol:
         return vol
-    da_caixa = por_codigo_caixa(volumes, codigo)
+    da_caixa = por_codigo_caixa(volumes, codigo, ordem)
     vol = da_caixa.filter(status__in=status_preferido).first() or da_caixa.first()
     if vol:
         return vol
@@ -236,11 +241,11 @@ def _localizar(codigo, volumes, status_preferido):
     return None
 
 
-def por_codigo_caixa(volumes, codigo):
+def por_codigo_caixa(volumes, codigo, ordem=ORDEM_PADRAO):
     filtro = Q(ean=codigo) | Q(ean_trib=codigo) | Q(produto=codigo)
     if len(codigo) >= 8:
         filtro |= Q(outros_codigos__contains=codigo)
-    return volumes.filter(filtro).order_by("nota__numero", "sequencia")
+    return volumes.filter(filtro).order_by(*ordem)
 
 
 def _desc(vol):
@@ -286,12 +291,14 @@ def bipar_recebimento(ordem, codigo, usuario, lido_em=None):
         vol.save(update_fields=["status", "recebido_em"])
         _registrar_leitura(usuario, Leitura.RECEBIMENTO, Leitura.OK, codigo, lido_em, ordem=ordem, volume=vol)
         destino = destino_staging(vol)
+        if destino != STAGING_PENDENCIAS and Endereco.objects.filter(filial=ordem.filial, ativo=True).exists():
+            destino = f"{destino} ou numa posição palete"
         rota = vol.nota.rota
         return {
             "cor": "verde",
             "titulo": f"{rota.codigo} {rota.nome}" if rota else "SEM ROTA",
             "linha1": f"{_desc(vol)} · {vol.nota.cidade}",
-            "linha2": f"Levar para o staging {destino}",
+            "linha2": f"Guardar no {destino}",
             "volume": vol.codigo,
             **_contagem_ordem(ordem),
         }
@@ -328,17 +335,22 @@ def zpl_etiqueta(volume):
     )
 
 
-def imprimir_etiqueta(volume, doca):
-    """Envia ZPL para a Zebra da doca (porta 9100). Devolve o ZPL e se imprimiu."""
-    zpl = zpl_etiqueta(volume)
-    if not doca.impressora_ip:
-        return zpl, False
+def enviar_zpl(ip, zpl):
+    """Envia ZPL para uma Zebra na rede (porta 9100). Devolve se conseguiu."""
+    if not ip:
+        return False
     try:
-        with socket.create_connection((doca.impressora_ip, 9100), timeout=3) as conexao:
+        with socket.create_connection((ip, 9100), timeout=3) as conexao:
             conexao.sendall(zpl.encode("utf-8"))
-        return zpl, True
+        return True
     except OSError:
-        return zpl, False
+        return False
+
+
+def imprimir_etiqueta(volume, doca):
+    """Envia ZPL para a Zebra da doca. Devolve o ZPL e se imprimiu."""
+    zpl = zpl_etiqueta(volume)
+    return zpl, enviar_zpl(doca.impressora_ip, zpl)
 
 
 def volume_sem_etiqueta(ordem, codigo, usuario, lido_em=None):
@@ -442,22 +454,106 @@ def resolver_pendencia(div, acao, supervisor, motivo):
             ordem.save()
 
 
+# ------------------------------------------------------------------ endereços (posições palete)
+
+
+def gerar_enderecos(filial, ruas, predios, niveis, apartamentos):
+    """Cria as posições em lote. Ex.: ruas 1–3, prédios 1–10, 4 níveis, 2 apartamentos = 240 posições."""
+    novos = 0
+    for rua in ruas:
+        for predio in predios:
+            for nivel in niveis:
+                for apto in apartamentos:
+                    _, criado = Endereco.objects.get_or_create(
+                        filial=filial, rua=rua, predio=predio, nivel=nivel, apartamento=apto,
+                        defaults={"codigo": Endereco.montar_codigo(rua, predio, nivel, apto)},
+                    )
+                    novos += criado
+    return novos
+
+
+def endereco_de(codigo, filial):
+    return Endereco.objects.filter(filial=filial, codigo=codigo.strip(), ativo=True).first()
+
+
+def guardar_em_endereco(endereco, codigo, usuario, lido_em=None):
+    """Guarda a caixa numa posição palete. Qualquer caixa no CD pode ir para qualquer posição,
+    menos avaria (vai para PENDENCIAS até o supervisor liberar)."""
+    local = endereco.codigo
+    candidatos = Volume.objects.filter(nota__ciclo__filial=endereco.filial).select_related("nota__rota")
+    vol = candidatos.filter(codigo=codigo.strip()).first()
+    if vol is None:
+        # pelo código da caixa: a próxima ainda não guardada
+        da_caixa = por_codigo_caixa(candidatos, codigo.strip())
+        vol = da_caixa.filter(status=Volume.RECEBIDO).first()
+        if vol is None and da_caixa.filter(status__in=Volume.NO_CD).exists():
+            aqui = da_caixa.filter(staging=local, status=Volume.EM_STAGING).first()
+            _registrar_leitura(usuario, Leitura.STAGING, Leitura.REPETIDA, codigo, lido_em, staging=local, volume=aqui)
+            return {"cor": "amarelo", "titulo": "Nenhuma caixa deste código a guardar",
+                    "linha1": aqui and _desc(aqui) or codigo,
+                    "linha2": "Todas já estão guardadas. Para mudar de posição, bipe a etiqueta CDLog da caixa."}
+        vol = vol or da_caixa.first()
+    if vol is None:
+        _registrar_leitura(usuario, Leitura.STAGING, Leitura.INVALIDA, codigo, lido_em, staging=local, mensagem="Volume desconhecido")
+        return {"cor": "vermelho", "titulo": "Volume desconhecido", "linha1": codigo, "linha2": "Leve para Pendências e avise o supervisor."}
+    if vol.status not in Volume.NO_CD:
+        _registrar_leitura(usuario, Leitura.STAGING, Leitura.BLOQUEADA, codigo, lido_em, staging=local, volume=vol,
+                           mensagem=f"Status {vol.get_status_display()}")
+        return {"cor": "vermelho", "titulo": "Volume não está no CD", "linha1": _desc(vol), "linha2": f"Status: {vol.get_status_display()}"}
+    if vol.status == Volume.PENDENCIA:
+        _registrar_leitura(usuario, Leitura.STAGING, Leitura.BLOQUEADA, codigo, lido_em, staging=local, volume=vol, mensagem="Avaria")
+        return {"cor": "vermelho", "titulo": "Volume com avaria", "linha1": _desc(vol), "linha2": f"Vai para {STAGING_PENDENCIAS}"}
+    if vol.staging == local:
+        _registrar_leitura(usuario, Leitura.STAGING, Leitura.REPETIDA, codigo, lido_em, staging=local, volume=vol)
+        return {"cor": "amarelo", "titulo": "Já está nesta posição", "linha1": _desc(vol), "linha2": local}
+    vol.staging = local
+    vol.status = Volume.EM_STAGING
+    vol.save(update_fields=["staging", "status"])
+    _registrar_leitura(usuario, Leitura.STAGING, Leitura.OK, codigo, lido_em, staging=local, volume=vol)
+    rota = vol.nota.rota
+    return {"cor": "verde", "titulo": f"Guardado em {local}", "linha1": _desc(vol),
+            "linha2": f"Rota {rota.codigo}" if rota else "Sem rota"}
+
+
+def conteudo_local(codigo, filial):
+    """Caixas no CD em um staging ou posição, agrupadas por produto."""
+    from django.db.models import Count
+
+    return (Volume.objects.filter(nota__ciclo__filial=filial, staging=codigo, status__in=Volume.NO_CD)
+            .values("descricao", "ean").annotate(caixas=Count("id")).order_by("-caixas"))
+
+
+def roteiro_separacao(carga):
+    """Onde pegar as caixas que faltam carregar, na ordem de caminhada (código do endereço)."""
+    from django.db.models import Count
+
+    pendentes = carga.volumes().filter(status__in=[Volume.RECEBIDO, Volume.EM_STAGING, Volume.PENDENCIA])
+    return list(pendentes.values("staging", "descricao", "ean").annotate(caixas=Count("id")).order_by("staging", "descricao"))
+
+
 # ------------------------------------------------------------------ staging
 
 
 def staging_valido(codigo, filial):
+    """Código bipado na tela Armazenar: staging de rota, PENDENCIAS ou posição palete."""
     codigo = codigo.strip().upper()
     if codigo == STAGING_PENDENCIAS:
         return codigo
     rota = Rota.objects.filter(filial=filial, staging__iexact=codigo).first()
-    return rota.staging if rota else None
+    if rota:
+        return rota.staging
+    endereco = endereco_de(codigo, filial)
+    return endereco.codigo if endereco else None
 
 
 def bipar_staging(staging, codigo, usuario, lido_em=None):
     filial = usuario.filial
+    endereco = endereco_de(staging, filial)
+    if endereco:
+        return guardar_em_endereco(endereco, codigo, usuario, lido_em)
     staging = staging_valido(staging, filial)
     if staging is None:
-        raise ErroOperacao("Código de staging desconhecido.")
+        raise ErroOperacao("Código de staging ou posição desconhecido.")
     candidatos = Volume.objects.filter(nota__ciclo__filial=filial).select_related("nota__rota")
     # mesma caixa (mesmo código) pode ir para rotas diferentes: prefere a que é deste staging
     da_caixa = por_codigo_caixa(candidatos, codigo.strip())
@@ -552,7 +648,7 @@ def bipar_carregamento(carga, codigo, usuario, lido_em=None):
             carga.status = Carga.EM_CARREGAMENTO
             carga.inicio_carregamento = timezone.now()
             carga.save(update_fields=["status", "inicio_carregamento"])
-        vol = _localizar(codigo, carga.volumes().select_related("nota"), [Volume.RECEBIDO, Volume.EM_STAGING])
+        vol = _localizar(codigo, carga.volumes().select_related("nota"), [Volume.RECEBIDO, Volume.EM_STAGING], ORDEM_SEPARACAO)
         if vol is None or vol.status == Volume.FALTA:
             outra = Volume.objects.filter(codigo=codigo.strip()).select_related("nota__carga").first()
             msg = (f"É da carga {outra.nota.carga.codigo}." if outra and outra.nota.carga
@@ -566,9 +662,11 @@ def bipar_carregamento(carga, codigo, usuario, lido_em=None):
                     "linha2": "Não conta de novo.", **_contagem_carga(carga)}
         vol.status = Volume.CARREGADO
         vol.save(update_fields=["status"])
-        _registrar_leitura(usuario, Leitura.CARREGAMENTO, Leitura.OK, codigo, lido_em, carga=carga, volume=vol)
+        _registrar_leitura(usuario, Leitura.CARREGAMENTO, Leitura.OK, codigo, lido_em, carga=carga, volume=vol,
+                           staging=vol.staging)
+        origem = f"Saiu de {vol.staging} · " if vol.staging else ""
         return {"cor": "verde", "titulo": "Carregado", "linha1": _desc(vol),
-                "linha2": vol.nota.destinatario[:40], **_contagem_carga(carga)}
+                "linha2": origem + vol.nota.destinatario[:30], **_contagem_carga(carga)}
 
 
 def faltas_carregamento(carga):

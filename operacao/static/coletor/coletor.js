@@ -78,7 +78,7 @@
   setInterval(enviarFila, 15000);
 
   // ------------------------------------------------------------ navegação
-  const titulos = { menu: "Coletor", lista: "", bipar: "", staging: "Staging", fim: "Resumo" };
+  const titulos = { menu: "Coletor", lista: "", bipar: "", staging: "Armazenar", fim: "Resumo" };
   function ir(tela) {
     estado.tela = tela;
     ["menu", "lista", "bipar", "staging", "fim"].forEach((t) => ($("tela-" + t).hidden = t !== tela));
@@ -146,13 +146,38 @@
     $("b-sub").textContent = estado.modo === "carregamento" ? `${r.dados.rota} · ${r.dados.placa} · pegar no ${r.dados.staging}` : r.dados.cliente;
     $("b-rot").textContent = estado.modo === "carregamento" ? "carregados / total da carga" : "lidos / esperados";
     $("botoes-rec").hidden = estado.modo === "carregamento";
+    $("roteiro").hidden = estado.modo !== "carregamento";
     contar(r.dados.lidos, r.dados.esperados);
     mostrar($("feedback"), { titulo: "Pronto para bipar", linha1: "Aperte o gatilho do coletor" });
     ir("bipar");
   }
   function alertaLista(msg) { $("lista").insertAdjacentHTML("afterbegin", `<p class='cartao'></p>`); $("lista").firstChild.textContent = msg; }
 
+  // carregamento: onde pegar as próximas caixas, na ordem dos endereços
+  function roteiro() {
+    if (estado.modo !== "carregamento") return;
+    const grupos = new Map();
+    estado.vols.filter((v) => ["REC", "STG"].includes(v.status)).forEach((v) => {
+      const chave = (v.local || "") + "|" + (v.desc || "NF " + v.nf);
+      const g = grupos.get(chave) || { local: v.local || "sem posição", desc: v.desc || "NF " + v.nf, n: 0 };
+      g.n++; grupos.set(chave, g);
+    });
+    const lista = $("roteiro-lista");
+    lista.innerHTML = "";
+    const itens = [...grupos.values()];
+    itens.slice(0, 4).forEach((g) => {
+      const li = document.createElement("li");
+      li.innerHTML = "<b></b> · <span></span> · ";
+      li.children[0].textContent = g.local; li.children[1].textContent = g.n + " cx";
+      li.appendChild(document.createTextNode(g.desc));
+      lista.appendChild(li);
+    });
+    if (itens.length > 4) { const li = document.createElement("li"); li.textContent = `e mais ${itens.length - 4} posição(ões)`; lista.appendChild(li); }
+    if (!itens.length) { const li = document.createElement("li"); li.textContent = "Tudo carregado. Toque em Finalizar."; lista.appendChild(li); }
+  }
+
   function contar(lidos, esperados) {
+    roteiro();
     if (lidos !== undefined) { $("b-lidos").textContent = lidos; $("b-esp").textContent = esperados; return; }
     const lido = estado.modo === "carregamento" ? ["CAR", "EXP"] : ["REC", "STG", "CAR", "EXP", "PEN"];
     $("b-lidos").textContent = estado.vols.filter((v) => lido.includes(v.status)).length;
@@ -297,17 +322,17 @@
   }
   function pintarStaging() {
     $("s-atual").textContent = estado.staging || "nenhum";
-    $("s-label").firstElementChild.textContent = estado.staging ? "Volume (ou outro staging para trocar)" : "Código do staging";
+    $("s-label").firstElementChild.textContent = estado.staging ? "Caixa (ou outra posição para trocar)" : "Etiqueta da posição";
     $("s-cont").textContent = estado.stagingCont;
   }
   async function validarStaging(codigo, silencioso) {
     const r = await chamar("POST", "/api/staging/validar/", { staging: codigo });
     if (r.dados) {
       estado.staging = r.dados.staging; estado.stagingCont = 0; pintarStaging();
-      mostrar($("s-feedback"), { cor: "verde", titulo: `Staging ${r.dados.staging}`, linha1: `${r.dados.volumes} volume(s) já estão nele`, linha2: "Agora bipe os volumes" });
+      mostrar($("s-feedback"), { cor: "verde", titulo: `${r.dados.tipo} ${r.dados.staging}`, linha1: `${r.dados.volumes} caixa(s) já estão nela`, linha2: "Agora bipe as caixas" });
       return true;
     }
-    if (!silencioso) mostrar($("s-feedback"), { cor: "vermelho", titulo: r.offline ? "Sem rede" : "Staging inválido", linha1: codigo, linha2: r.erro || "Bipe o código do staging de novo quando a rede voltar." });
+    if (!silencioso) mostrar($("s-feedback"), { cor: "vermelho", titulo: r.offline ? "Sem rede" : "Posição inválida", linha1: codigo, linha2: r.erro || "Bipe o código do staging de novo quando a rede voltar." });
     return false;
   }
   $("form-staging").addEventListener("submit", async (e) => {
@@ -323,7 +348,7 @@
     else { if (r.dados.cor === "verde") estado.stagingCont++; mostrar($("s-feedback"), r.dados); pintarStaging(); }
     focar();
   });
-  $("s-trocar").addEventListener("click", () => { estado.staging = null; pintarStaging(); mostrar($("s-feedback"), { titulo: "Bipe o staging" }); focar(); });
+  $("s-trocar").addEventListener("click", () => { estado.staging = null; pintarStaging(); mostrar($("s-feedback"), { titulo: "Bipe a posição" }); focar(); });
 
   // ------------------------------------------------------------ consulta
   $("form-consulta").addEventListener("submit", async (e) => {
@@ -337,6 +362,11 @@
     if (!r.dados) { caixa.textContent = r.erro || "Sem rede."; bip("vermelho"); return; }
     const d = r.dados;
     caixa.innerHTML = "";
+    if (d.local) {
+      const t = document.createElement("b"); t.textContent = `${d.local} · ${d.caixas} caixa(s)`; caixa.appendChild(t);
+      d.itens.forEach((i) => { const p = document.createElement("div"); p.textContent = `${i.caixas} cx · ${i.desc}`; caixa.appendChild(p); });
+      bip("verde"); return;
+    }
     [[`NF ${d.nf} · volume ${d.seq}/${d.qtd}`, true], [d.cliente], [`${d.destinatario} · ${d.cidade}`], [`Rota: ${d.rota}`],
      [`Status: ${d.status}`, true], [`Staging atual: ${d.staging} · destino: ${d.destino}`], [d.carga ? `Carga ${d.carga}` : ""], [d.ultima]]
       .forEach(([t, negrito]) => { if (!t) return; const p = document.createElement(negrito ? "b" : "div"); p.textContent = t; caixa.appendChild(p); if (negrito) caixa.appendChild(document.createElement("br")); });

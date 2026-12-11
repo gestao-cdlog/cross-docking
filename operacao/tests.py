@@ -1,3 +1,4 @@
+from unittest import mock
 from datetime import datetime, time, timedelta
 
 from django.test import TestCase
@@ -234,6 +235,83 @@ class CodigoCaixaTest(Base):
         res = servicos.importar_xmls(self.filial, self.sup, [("a.xml", xml)])
         self.assertEqual(res.volumes, 3)
         self.assertEqual(res.sem_codigo, ["NF 20"])
+
+
+class EnderecoTest(Base):
+    def test_gera_guarda_e_indica_onde_pegar(self):
+        from .models import Endereco
+        self.assertEqual(servicos.gerar_enderecos(self.filial, range(1, 3), range(1, 4), range(1, 3), range(1, 2)), 12)
+        self.assertEqual(servicos.gerar_enderecos(self.filial, range(1, 2), range(1, 2), range(1, 2), range(1, 2)), 0)
+        self.assertTrue(Endereco.objects.filter(codigo="02-03-2-1").exists())
+
+        ean = "7891000000011"
+        arquivos = [("a.xml", xml_nfe(1, cidade="Florianópolis", itens=[("A1", ean, 3, "Shampoo"), ("B2", "7891000000028", 1, "Sabonete")]))]
+        ciclo = servicos.importar_xmls(self.filial, self.sup, arquivos).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        self.receber_tudo(ordem)
+        self.assertEqual(servicos.staging_valido("01-01-1-1", self.filial), "01-01-1-1")
+        self.assertEqual(servicos.bipar_staging("02-01-1-1", ean, self.op)["cor"], "verde")
+        self.assertEqual(servicos.bipar_staging("01-01-1-1", ean, self.op)["cor"], "verde")
+        self.assertEqual(servicos.bipar_staging("01-01-1-1", ean, self.op)["cor"], "verde")
+        self.assertEqual(servicos.bipar_staging("01-01-1-1", ean, self.op)["cor"], "amarelo")  # todas já guardadas
+        self.assertEqual(servicos.bipar_staging("STG-R01", "7891000000028", self.op)["cor"], "verde")
+        conteudo = list(servicos.conteudo_local("01-01-1-1", self.filial))
+        self.assertEqual(conteudo[0]["caixas"], 2)
+
+        carga = servicos.criar_carga(self.filial, self.rota, self.veiculo, self.motorista, self.doca2, self.sup)
+        servicos.definir_notas(carga, [n.pk for n in servicos.notas_disponiveis(self.rota)])
+        servicos.liberar_carga(carga, self.sup)
+        roteiro = servicos.roteiro_separacao(carga)
+        self.assertEqual([(r["staging"], r["caixas"]) for r in roteiro], [("01-01-1-1", 2), ("02-01-1-1", 1), ("STG-R01", 1)])
+        r = servicos.bipar_carregamento(carga, ean, self.op)
+        self.assertIn("01-01-1-1", r["linha2"])  # sai da primeira posição do roteiro
+        self.assertEqual(servicos.roteiro_separacao(carga)[0]["caixas"], 1)
+
+    def test_codigo_de_barras_e_telas(self):
+        from .codigo_barras import code128_svg
+        svg = code128_svg("01-02-1-1")
+        self.assertTrue(svg.startswith("<svg") and svg.count("<rect") > 10)
+        servicos.gerar_enderecos(self.filial, range(1, 2), range(1, 3), range(1, 2), range(1, 2))
+        self.client.login(username="sup", password="segredo1")
+        for url in ["/enderecos/", "/enderecos/etiquetas/", "/enderecos/etiquetas/?stagings=1", "/rastrear/?q=01-01-1-1"]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+        zpl = self.client.get("/enderecos/etiquetas/?formato=zpl").content.decode()
+        self.assertEqual(zpl.count("^XA"), 2)
+        resp = self.client.post("/enderecos/", {"rua_de": 3, "rua_ate": 3, "predio_de": 1, "predio_ate": 2, "nivel_de": 1,
+                                                "nivel_ate": 2, "apto_de": 1, "apto_ate": 1})
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(self.filial.enderecos.count(), 6)
+
+    def test_imprime_direto_na_zebra(self):
+        import socket
+        import threading
+        servidor = socket.socket()
+        servidor.bind(("127.0.0.1", 0))
+        servidor.listen(1)
+        recebido = []
+
+        def aceitar():
+            conexao, _ = servidor.accept()
+            with conexao:
+                while dados := conexao.recv(65536):
+                    recebido.append(dados)
+
+        fio = threading.Thread(target=aceitar)
+        fio.start()
+        self.doca.impressora_ip = "127.0.0.1"
+        self.doca.save()
+        servicos.gerar_enderecos(self.filial, range(1, 2), range(1, 3), range(1, 2), range(1, 2))
+        self.client.login(username="sup", password="segredo1")
+        porta = servidor.getsockname()[1]
+        original = socket.create_connection
+        with mock.patch("operacao.servicos.socket.create_connection",
+                        lambda destino, timeout=None: original(("127.0.0.1", porta), timeout=timeout)):
+            resp = self.client.post("/enderecos/etiquetas/", {"formato": "zpl", "doca": self.doca.pk}, follow=True)
+        fio.join(5)
+        servidor.close()
+        self.assertContains(resp, "2 etiquetas enviadas")
+        self.assertEqual(b"".join(recebido).decode().count("^XA"), 2)
 
 
 class TurnoTest(Base):

@@ -196,6 +196,33 @@ class Rota(models.Model):
 
 STAGING_PENDENCIAS = "PENDENCIAS"
 
+
+class Endereco(models.Model):
+    """Posição palete do depósito: rua, prédio (coluna), nível (altura) e apartamento.
+
+    O código (ex.: 01-02-1-1) vai na etiqueta de código de barras colada na posição.
+    """
+
+    filial = models.ForeignKey(Filial, on_delete=models.PROTECT, related_name="enderecos")
+    rua = models.PositiveSmallIntegerField()
+    predio = models.PositiveSmallIntegerField("prédio")
+    nivel = models.PositiveSmallIntegerField("nível")
+    apartamento = models.PositiveSmallIntegerField()
+    codigo = models.CharField("código", max_length=20, unique=True)
+    ativo = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = "endereço"
+        ordering = ["rua", "predio", "nivel", "apartamento"]
+        unique_together = [("filial", "rua", "predio", "nivel", "apartamento")]
+
+    def __str__(self):
+        return self.codigo
+
+    @staticmethod
+    def montar_codigo(rua, predio, nivel, apartamento):
+        return f"{rua:02d}-{predio:02d}-{nivel}-{apartamento}"
+
 # ---------------------------------------------------------------- operação
 
 

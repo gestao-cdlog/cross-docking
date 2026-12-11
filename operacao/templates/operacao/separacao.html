@@ -1,0 +1,8 @@
+{% load static %}<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Separação {{ carga.codigo }}</title><link rel="stylesheet" href="{% static 'operacao/app.css' %}">
+<style>body{background:#fff;padding:24px;font-size:13px}h1{font-size:20px}.t td{font-size:13px}.t b{font-size:15px}</style></head>
+<body onload="window.print()">
+<h1>Mapa de separação · {{ carga.codigo }}</h1>
+<p class="muted">{{ carga.rota }} · {{ carga.veiculo }} · doca {{ carga.doca }} · impresso em {{ agora|date:"d/m/Y H:i" }} · ordem de caminhada pelo endereço</p>
+<table class="t"><thead><tr><th>Endereço</th><th>Produto</th><th>Código de barras</th><th class="n">Caixas</th><th>Pego</th></tr></thead><tbody>
+{% for l in linhas %}<tr><td><b>{{ l.staging|default:"sem endereço (doca)" }}</b></td><td>{{ l.descricao|default:"—" }}</td><td>{{ l.ean|default:"—" }}</td><td class="n"><b>{{ l.caixas }}</b></td><td>☐</td></tr>{% empty %}<tr><td colspan="5">Nada a separar: tudo carregado.</td></tr>{% endfor %}
+</tbody></table></body></html>
