@@ -43,3 +43,16 @@ dialog{border:0;border-radius:14px;padding:16px;width:min(94vw,440px)}
 dialog form{display:flex;flex-direction:column;gap:10px}
 dialog::backdrop{background:rgba(19,41,61,.6)}
 [hidden]{display:none!important}
+
+.linha{display:flex;gap:8px}
+.linha input{flex:1;min-width:0}
+.cam{flex:none;width:56px;height:52px;border-radius:10px;border:2px solid #C3CAD4;background:#fff;color:#17202B;display:flex;align-items:center;justify-content:center}
+.cam svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.cam.ligada{background:#1F5FAE;border-color:#1F5FAE;color:#fff}
+.camera{position:relative;background:#000;border-radius:12px;overflow:hidden}
+.camera video{display:block;width:100%;height:200px;object-fit:cover}
+.mira{position:absolute;left:10%;right:10%;top:70px;height:60px;border:3px solid rgba(240,138,36,.9);border-radius:8px;pointer-events:none}
+.camera.leu .mira{border-color:#2ECC71;background:rgba(46,204,113,.25)}
+.cam-barra{display:flex;align-items:center;gap:10px;padding:8px;background:#13293D;color:#fff;font-size:14px}
+.cam-barra span{flex:1}
+.cam-barra .btn{width:auto;min-height:40px;padding:0 12px;font-size:14px}
