@@ -1,0 +1,34 @@
+{% extends "operacao/base.html" %}{% load humanize %}
+{% block titulo %}Painel{% endblock %}
+{% block conteudo %}
+<meta http-equiv="refresh" content="60">
+<div class="topo"><div><h1>Painel da operação</h1><p class="sub">{{ request.filial }} · atualizado às {{ agora|time:"H:i" }} (recarrega a cada minuto)</p></div>
+<div class="acoes"><a class="btn" href="{% url 'rastrear' %}">Rastrear volume</a><a class="btn p" href="{% url 'importar' %}">Importar NF-e</a></div></div>
+
+<div class="kpis">
+  <div class="kpi"><span>Docas livres</span><b>{{ docas_livres }} de {{ docas|length }}</b><small>&nbsp;</small></div>
+  <div class="kpi"><span>Ordens em conferência</span><b>{{ ordens_conf|length }}</b><small>{% for o in ordens_conf %}{{ o.codigo }}{% if not forloop.last %}, {% endif %}{% empty %}nenhuma{% endfor %}</small></div>
+  <div class="kpi"><span>Cargas em carregamento</span><b>{{ cargas_car|length }}</b><small>{% for c in cargas_car %}{{ c.codigo }} · {{ c.rota.codigo }}{% if not forloop.last %}, {% endif %}{% empty %}nenhuma{% endfor %}</small></div>
+  <div class="kpi"><span>Volumes no CD</span><b>{{ volumes_cd|intcomma }}</b><small>{{ notas_cd|intcomma }} notas · {{ aguardando_staging }} aguardando staging</small></div>
+  <div class="kpi {% if vencidos %}alerta{% endif %}"><span>Prazo de saída vencido</span><b>{{ vencidos|intcomma }}</b><small><a href="{% url 'relatorio' 'parados' %}">volumes · ver relatório</a></small></div>
+</div>
+
+<div class="card"><h2>Docas</h2>
+<div class="docas">
+{% for d in docas %}
+  <div class="doca {% if d.ocupacao %}ocupada{% endif %}"><b>{{ d.doca.codigo }}</b> {% if d.ocupacao %}<span class="chip azul">Ocupada</span>{% else %}<span class="chip verde">Livre</span>{% endif %}
+  {% if d.ocupacao %}{% with o=d.ocupacao %}
+    {% if o.ciclo %}<small>Recebimento <a href="{% url 'ordem' o.pk %}">{{ o.codigo }}</a><br>{{ o.ciclo.cliente }}</small>
+    {% else %}<small>Carga <a href="{% url 'carga' o.pk %}">{{ o.codigo }}</a><br>{{ o.rota.codigo }} · {{ o.get_status_display }}</small>{% endif %}
+  {% endwith %}{% else %}<small>&nbsp;</small>{% endif %}</div>
+{% empty %}<p class="muted">Nenhuma doca cadastrada. <a href="{% url 'cadastro' 'docas' %}">Cadastrar docas</a></p>{% endfor %}
+</div></div>
+
+<div class="card sem"><div style="padding:18px 18px 6px"><h2>Volumes por staging</h2></div>
+<div class="box"><table class="t">
+<thead><tr><th>Staging</th><th>Rota</th><th class="n">Notas</th><th class="n">Volumes</th><th class="n">Peso (kg)</th><th class="n">Prazo vencido</th></tr></thead>
+<tbody>
+{% for s in stagings %}<tr {% if s.vencidos %}class="vencido"{% endif %}><td>{{ s.rota.staging }}</td><td>{{ s.rota.codigo }} {{ s.rota.nome }}</td><td class="n">{{ s.notas }}</td><td class="n">{{ s.volumes }}</td><td class="n">{{ s.peso|floatformat:0|intcomma }}</td><td class="n">{% if s.vencidos %}<span class="chip vermelho">{{ s.vencidos }}</span>{% else %}0{% endif %}</td></tr>{% endfor %}
+<tr><td>PENDENCIAS</td><td>Avarias e volumes sem rota</td><td></td><td class="n">{{ pendencias }}</td><td></td><td class="n"><a href="{% url 'pendencias' %}">ver pendências</a></td></tr>
+</tbody></table></div></div>
+{% endblock %}

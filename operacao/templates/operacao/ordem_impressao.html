@@ -1,0 +1,13 @@
+{% load static %}<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Resumo {{ ordem.codigo }}</title><link rel="stylesheet" href="{% static 'operacao/app.css' %}">
+<style>body{background:#fff;padding:24px;font-size:12px}h1{font-size:20px}.t{font-size:11px}.cab{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 18px}.cab div{border:1px solid #E2E5EA;border-radius:6px;padding:8px}.cab span{display:block;color:#5B6573;font-size:10px}</style></head>
+<body onload="window.print()">
+<h1>Resumo da conferência · {{ ordem.codigo }}</h1>
+<p class="muted">CDLog Cross docking · {{ ordem.filial }} · impresso em {% now "d/m/Y H:i" %}</p>
+<div class="cab"><div><span>Cliente</span>{{ ordem.ciclo.cliente }}</div><div><span>Ciclo</span>{{ ordem.ciclo.codigo }}</div><div><span>Placa</span>{{ ordem.placa }}</div><div><span>Motorista</span>{{ ordem.motorista }}</div>
+<div><span>Doca</span>{{ ordem.doca }}</div><div><span>Lacre</span>{{ ordem.lacre|default:"—" }}</div><div><span>Chegada</span>{{ ordem.chegada|date:"d/m/Y H:i" }}</div><div><span>Volumes lidos / esperados</span>{{ lidos }} / {{ esperados }}</div></div>
+{% if ordem.observacao %}<p><b>Observação:</b> {{ ordem.observacao }}</p>{% endif %}
+<h2>Faltas ({{ faltas|length }})</h2><table class="t"><thead><tr><th>NF</th><th>Volume</th><th>Destinatário</th><th>Situação</th></tr></thead><tbody>{% for d in faltas %}<tr><td>{{ d.volume.nota.numero }}</td><td>{{ d.volume.sequencia }}/{{ d.volume.nota.qtd_volumes }}</td><td>{{ d.volume.nota.destinatario }}</td><td>{{ d.get_status_display }}</td></tr>{% empty %}<tr><td colspan="4">Nenhuma</td></tr>{% endfor %}</tbody></table>
+<h2 style="margin-top:16px">Sobras ({{ sobras|length }})</h2><table class="t"><thead><tr><th>Código</th><th>Situação</th></tr></thead><tbody>{% for d in sobras %}<tr><td>{{ d.codigo_lido }}</td><td>{{ d.get_status_display }}</td></tr>{% empty %}<tr><td colspan="2">Nenhuma</td></tr>{% endfor %}</tbody></table>
+<h2 style="margin-top:16px">Avarias ({{ avarias|length }})</h2><table class="t"><thead><tr><th>NF</th><th>Volume</th><th>Observação</th></tr></thead><tbody>{% for d in avarias %}<tr><td>{{ d.volume.nota.numero }}</td><td>{{ d.volume.sequencia }}</td><td>{{ d.observacao }}</td></tr>{% empty %}<tr><td colspan="3">Nenhuma</td></tr>{% endfor %}</tbody></table>
+<p style="margin-top:40px">______________________________ Conferente &nbsp;&nbsp;&nbsp;&nbsp; ______________________________ Motorista</p>
+</body></html>

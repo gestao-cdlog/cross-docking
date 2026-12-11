@@ -1,0 +1,76 @@
+{% load static %}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#13293D">
+<title>Coletor · CDLog</title>
+<link rel="manifest" href="{% static 'coletor/manifest.webmanifest' %}">
+<link rel="stylesheet" href="{% static 'coletor/coletor.css' %}">
+</head>
+<body>
+<header class="barra-topo"><button id="voltar" class="icone" aria-label="Voltar" hidden>&larr;</button><b id="titulo">Coletor</b><span id="rede" class="rede">online</span><span id="quem"></span></header>
+
+<!-- Menu -->
+<section id="tela-menu" class="tela">
+  <button class="grande" data-ir="recebimento"><b>Recebimento</b><small>Conferir volumes na descarga</small></button>
+  <button class="grande" data-ir="staging"><b>Staging</b><small>Guardar volumes na área da rota</small></button>
+  <button class="grande" data-ir="carregamento"><b>Carregamento</b><small>Bipar volumes na entrada do veículo</small></button>
+  <form id="form-consulta" class="consulta"><label>Consulta: bipe um volume<input id="consulta" autocomplete="off" inputmode="none"></label></form>
+  <div id="res-consulta" class="cartao" hidden></div>
+  <p class="rodape"><span id="fila"></span> <form method="post" action="{% url 'logout' %}" style="margin:0">{% csrf_token %}<button type="submit" style="background:none;border:0;color:#1F5FAE;font:inherit;text-decoration:underline">Sair</button></form></p>
+</section>
+
+<!-- Lista de ordens / cargas -->
+<section id="tela-lista" class="tela" hidden><p class="dica" id="lista-dica"></p><div id="lista"></div><button class="btn sec" id="atualizar-lista">Atualizar lista</button></section>
+
+<!-- Bipagem (recebimento e carregamento) -->
+<section id="tela-bipar" class="tela" hidden>
+  <div class="cab"><div><b id="b-cod"></b> · <span id="b-doca"></span></div><small id="b-sub"></small></div>
+  <div class="contador"><b id="b-lidos">0</b><span>/ <i id="b-esp">0</i></span><small id="b-rot">lidos / esperados</small></div>
+  <div id="feedback" class="feedback neutro"><b>Pronto para bipar</b><span>Aperte o gatilho do coletor</span><span></span></div>
+  <form id="form-bipar"><label>Código de barras da caixa<input id="codigo" autocomplete="off" autofocus></label></form>
+  <div class="botoes" id="botoes-rec"><button class="btn sec" id="b-avaria">Avaria</button><button class="btn sec" id="b-semetq">Sem etiqueta</button></div>
+  <div class="botoes"><button class="btn sec" id="b-desfazer">Desfazer</button><button class="btn" id="b-finalizar">Finalizar</button></div>
+</section>
+
+<!-- Staging -->
+<section id="tela-staging" class="tela" hidden>
+  <div class="cab"><div>Staging atual: <b id="s-atual">nenhum</b></div><small id="s-sub">Bipe o código do staging (no piso) e depois os volumes.</small></div>
+  <div id="s-feedback" class="feedback neutro"><b>Bipe o staging</b><span>Depois bipe cada volume que deixar nele</span><span></span></div>
+  <form id="form-staging"><label id="s-label">Código do staging<input id="s-codigo" autocomplete="off"></label></form>
+  <div class="botoes"><button class="btn sec" id="s-trocar">Trocar staging</button></div>
+  <p class="dica">Guardados nesta sessão: <b id="s-cont">0</b></p>
+</section>
+
+<!-- Resumo de finalização -->
+<section id="tela-fim" class="tela" hidden>
+  <div class="cab"><b id="f-titulo"></b></div>
+  <div class="tres"><div><b id="f-lidos">0</b><small>lidos</small></div><div><b id="f-faltas">0</b><small>faltas</small></div><div><b id="f-sobras">0</b><small>sobras</small></div></div>
+  <p class="cartao" id="f-msg"></p>
+  <button class="btn" data-ir="menu">Voltar ao menu</button>
+</section>
+
+<!-- Autorização do supervisor -->
+<dialog id="dlg-sup"><form method="dialog" id="form-sup">
+  <b id="sup-titulo">Autorização do supervisor</b><p id="sup-texto" class="dica"></p>
+  <label>Volume<input id="sup-codigo" autocomplete="off"></label>
+  <label>Login do supervisor<input id="sup-login" autocomplete="off" autocapitalize="none"></label>
+  <label>Senha<input id="sup-senha" type="password"></label>
+  <label>Motivo<input id="sup-motivo"></label>
+  <div class="botoes"><button class="btn sec" value="cancelar" formnovalidate>Cancelar</button><button class="btn" value="ok">Autorizar</button></div>
+</form></dialog>
+
+<!-- Avaria / sem etiqueta -->
+<dialog id="dlg-vol"><form method="dialog" id="form-vol">
+  <b id="vol-titulo"></b><p class="dica" id="vol-texto"></p>
+  <label>Volume<input id="vol-codigo" autocomplete="off"></label>
+  <label id="vol-foto-l">Foto da avaria<input id="vol-foto" type="file" accept="image/*" capture="environment"></label>
+  <label id="vol-obs-l">Observação<input id="vol-obs"></label>
+  <div class="botoes"><button class="btn sec" value="cancelar" formnovalidate>Cancelar</button><button class="btn" value="ok">Confirmar</button></div>
+</form></dialog>
+
+<script>window.CSRF = "{{ csrf_token }}"; window.PENDENCIAS = "{{ pendencias }}";</script>
+<script src="{% static 'coletor/coletor.js' %}"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+{% extends "operacao/base.html" %}
+{% block titulo %}{{ ordem.codigo }}{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Ordem {{ ordem.codigo }} {% include "operacao/_status.html" with s=ordem.status texto=ordem.get_status_display %}</h1>
+<p class="sub">Ciclo <a href="{% url 'ciclo' ordem.ciclo.pk %}">{{ ordem.ciclo.codigo }}</a> · {{ ordem.ciclo.cliente }} · doca {{ ordem.doca }} · chegada {{ ordem.chegada|date:"d/m H:i" }} · <b>{{ lidos }} / {{ esperados }}</b> volumes lidos</p></div>
+<div class="acoes"><a class="btn" href="?imprimir=1" target="_blank">Imprimir resumo (PDF)</a>
+{% if ordem.status == 'CON' or ordem.status == 'AGU' %}<form method="post">{% csrf_token %}<button class="btn" name="acao" value="finalizar" onclick="return confirm('Finalizar a conferência pelo web? Os volumes não bipados viram falta.')">Finalizar conferência</button></form>{% endif %}</div></div>
+
+{% if ordem.status == 'DIV' %}
+<div class="card" style="border-color:#E8B4AF"><h2>Conferência com divergência: {{ faltas|length }} faltas e {{ sobras|length }} sobras</h2>
+<form method="post" class="filtros">{% csrf_token %}<label class="lb" style="flex:1">Motivo<input class="in" name="motivo" placeholder="Ex.: confirmado com o motorista, falta no remetente"></label>
+<button class="btn p" name="acao" value="aceitar">Aceitar diferença</button><button class="btn" name="acao" value="rebipar">Pedir nova bipagem</button></form></div>
+{% endif %}
+
+<nav class="abas"><a href="?aba=resumo" class="{% if aba == 'resumo' %}ativo{% endif %}">Resumo</a><a href="?aba=faltas" class="{% if aba == 'faltas' %}ativo{% endif %}">Faltas ({{ faltas|length }})</a><a href="?aba=sobras" class="{% if aba == 'sobras' %}ativo{% endif %}">Sobras ({{ sobras|length }})</a><a href="?aba=notas" class="{% if aba == 'notas' %}ativo{% endif %}">Notas</a></nav>
+
+{% if aba == 'resumo' %}
+<form class="card" method="post">{% csrf_token %}<input type="hidden" name="acao" value="resumo">
+<div class="grade"><label class="lb">Placa<input class="in" name="placa" value="{{ ordem.placa }}"></label><label class="lb">Motorista<input class="in" name="motorista" value="{{ ordem.motorista }}"></label><label class="lb">Lacre<input class="in" name="lacre" value="{{ ordem.lacre }}"></label></div>
+<label class="lb" style="margin:12px 0">Observação<textarea class="in" name="observacao">{{ ordem.observacao }}</textarea></label>
+<p class="muted">Início da bipagem: {{ ordem.inicio_conferencia|date:"d/m H:i"|default:"—" }} · fim: {{ ordem.fim_conferencia|date:"d/m H:i"|default:"—" }} · finalizada por: {{ ordem.finalizada_por|default:"—" }} · avarias: {{ avarias|length }}</p>
+<button class="btn p">Salvar resumo</button></form>
+{% if ordem.status == 'CON' or ordem.status == 'AGU' %}<div class="card sem"><div style="padding:18px 18px 6px"><h2>Ainda não bipados ({{ faltando_agora|length }})</h2></div><div class="box"><table class="t"><thead><tr><th>NF</th><th>Caixa</th><th>Produto</th><th>Código da caixa</th><th>Destinatário</th></tr></thead><tbody>{% for v in faltando_agora %}<tr><td>{{ v.nota.numero }}</td><td>{{ v.sequencia }}/{{ v.nota.qtd_volumes }}</td><td>{{ v.descricao|default:"—" }}</td><td>{{ v.ean|default:v.produto|default:"—" }}</td><td>{{ v.nota.destinatario }}</td></tr>{% empty %}<tr><td colspan="5" class="vazio">Todos bipados.</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% elif aba == 'faltas' %}
+<div class="card sem"><div class="box"><table class="t"><thead><tr><th>NF</th><th>Volume</th><th>Destinatário</th><th>Situação</th><th>Motivo</th></tr></thead><tbody>
+{% for d in faltas %}<tr><td>{{ d.volume.nota.numero }}</td><td>{{ d.volume.sequencia }}/{{ d.volume.nota.qtd_volumes }}</td><td>{{ d.volume.nota.destinatario }}</td><td>{% include "operacao/_status.html" with s=d.status texto=d.get_status_display tipo='div' %}</td><td>{{ d.motivo }}</td></tr>{% empty %}<tr><td colspan="5" class="vazio">Sem faltas.</td></tr>{% endfor %}</tbody></table></div></div>
+{% elif aba == 'sobras' %}
+<div class="card sem"><div class="box"><table class="t"><thead><tr><th>Código bipado</th><th>Quando</th><th>Situação</th><th>Motivo</th></tr></thead><tbody>
+{% for d in sobras %}<tr><td>{{ d.codigo_lido }}</td><td>{{ d.criada_em|date:"d/m H:i" }}</td><td>{% include "operacao/_status.html" with s=d.status texto=d.get_status_display tipo='div' %}</td><td>{{ d.motivo }}</td></tr>{% empty %}<tr><td colspan="4" class="vazio">Sem sobras.</td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}
+<div class="card sem"><div class="box"><table class="t"><thead><tr><th>NF</th><th>Destinatário</th><th>Cidade</th><th class="n">Volumes</th><th class="n">Recebidos</th><th>Rota</th></tr></thead><tbody>
+{% for n in notas %}<tr><td>{{ n.numero }}</td><td>{{ n.destinatario }}</td><td>{{ n.cidade }}/{{ n.uf }}</td><td class="n">{{ n.qtd_volumes }}</td><td class="n">{{ n.recebidos }}</td><td>{{ n.rota|default:"sem rota" }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endif %}
+{% endblock %}

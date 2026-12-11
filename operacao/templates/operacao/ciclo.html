@@ -1,0 +1,12 @@
+{% extends "operacao/base.html" %}{% load humanize %}
+{% block titulo %}{{ ciclo.codigo }}{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Ciclo {{ ciclo.codigo }}</h1><p class="sub">{{ ciclo.cliente }} · importado em {{ ciclo.importado_em|date:"d/m/Y H:i" }} por {{ ciclo.importado_por }}</p></div>
+<div class="acoes"><form method="post" class="acoes">{% csrf_token %}<label class="lb">Prazo de saída<input class="in" type="date" name="prazo" value="{{ ciclo.prazo_saida|date:'Y-m-d' }}"></label><button class="btn">Salvar prazo</button></form>
+<form method="post">{% csrf_token %}<button class="btn" name="reatribuir" value="1">Recalcular rotas</button></form></div></div>
+<div class="card sem"><div class="box"><table class="t"><thead><tr><th>NF</th><th>Destinatário</th><th>Cidade</th><th class="n">Volumes</th><th class="n">Recebidos</th><th class="n">Peso (kg)</th><th>Rota</th><th>Situação</th></tr></thead><tbody>
+{% for n in notas %}<tr><td>{{ n.numero }}</td><td>{{ n.destinatario }}</td><td>{{ n.cidade }}/{{ n.uf }}</td><td class="n">{{ n.qtd_volumes }}</td><td class="n">{{ n.recebidos }}</td><td class="n">{{ n.peso_kg|floatformat:1 }}</td>
+<td><form method="post" class="acoes">{% csrf_token %}<input type="hidden" name="nota" value="{{ n.pk }}"><select class="in" name="rota" style="width:auto" onchange="this.form.submit()"><option value="">— sem rota —</option>{% for r in rotas %}<option value="{{ r.pk }}" {% if r.pk == n.rota_id %}selected{% endif %}>{{ r.codigo }} {{ r.nome }}</option>{% endfor %}</select></form></td>
+<td>{{ n.get_status_display }}{% if n.carga %} · <a href="{% url 'carga' n.carga.pk %}">{{ n.carga.codigo }}</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

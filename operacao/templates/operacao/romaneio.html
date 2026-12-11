@@ -1,0 +1,12 @@
+{% load static humanize %}<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Romaneio {{ carga.codigo }}</title><link rel="stylesheet" href="{% static 'operacao/app.css' %}">
+<style>body{background:#fff;padding:24px;font-size:12px}h1{font-size:20px}.t{font-size:11px}.cab{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 18px}.cab div{border:1px solid #E2E5EA;border-radius:6px;padding:8px}.cab span{display:block;color:#5B6573;font-size:10px}</style></head>
+<body onload="window.print()">
+<h1>Romaneio de carga · {{ carga.codigo }}</h1>
+<p class="muted">CDLog Cross docking · {{ carga.filial }} · impresso em {{ agora|date:"d/m/Y H:i" }}</p>
+<div class="cab"><div><span>Rota</span>{{ carga.rota }}</div><div><span>Placa</span>{{ carga.veiculo.placa }}</div><div><span>Motorista</span>{{ carga.motorista }} {{ carga.motorista.cpf }}</div><div><span>Lacre</span>{{ carga.lacre|default:"—" }}</div>
+<div><span>Saída</span>{{ carga.expedida_em|date:"d/m/Y H:i"|default:"—" }}</div><div><span>Notas</span>{{ notas|length }}</div><div><span>Volumes</span>{{ totais.vol|default:0 }}</div><div><span>Peso</span>{{ totais.peso|default:0|floatformat:1 }} kg</div></div>
+<table class="t"><thead><tr><th>NF</th><th>Remetente</th><th>Destinatário</th><th>Cidade</th><th class="n">Volumes</th><th class="n">Peso (kg)</th><th class="n">Valor (R$)</th></tr></thead><tbody>
+{% for n in notas %}<tr><td>{{ n.numero }}</td><td>{{ n.ciclo.cliente }}</td><td>{{ n.destinatario }}</td><td>{{ n.cidade }}/{{ n.uf }}</td><td class="n">{{ n.qtd_volumes }}</td><td class="n">{{ n.peso_kg|floatformat:1 }}</td><td class="n">{{ n.valor|floatformat:2|intcomma }}</td></tr>{% endfor %}
+</tbody><tfoot><tr><td colspan="4">Total</td><td class="n">{{ totais.vol|default:0 }}</td><td class="n">{{ totais.peso|default:0|floatformat:1 }}</td><td class="n">{{ totais.valor|default:0|floatformat:2|intcomma }}</td></tr></tfoot></table>
+<p style="margin-top:40px">______________________________ Expedição &nbsp;&nbsp;&nbsp;&nbsp; ______________________________ Motorista</p>
+</body></html>

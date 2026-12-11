@@ -1,0 +1,17 @@
+{% extends "operacao/base.html" %}
+{% block titulo %}Cadastros{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Cadastros</h1><p class="sub">Filial, equipes, clientes, transportadoras, veículos, motoristas, docas, rotas e usuários.</p></div></div>
+<nav class="abas" style="flex-wrap:wrap">{% for slug, c in cadastros.items %}<a href="{% url 'cadastro' slug %}" class="{% if slug == tipo %}ativo{% endif %}">{{ c.titulo }}</a>{% endfor %}</nav>
+<div class="duas">
+<div class="card sem"><div class="box"><table class="t"><thead><tr>{% for c in colunas %}<th>{{ c }}</th>{% endfor %}<th></th></tr></thead><tbody>
+{% for l in linhas %}<tr>{% for v in l.valores %}<td>{{ v }}</td>{% endfor %}<td class="dir"><a href="{% url 'cadastro_editar' tipo l.pk %}">Editar</a></td></tr>{% empty %}<tr><td colspan="{{ colunas|length|add:1 }}" class="vazio">Nenhum registro.</td></tr>{% endfor %}
+</tbody></table></div></div>
+<form class="card form-cad" method="post">{% csrf_token %}<h2>{% if objeto %}Editar{% else %}Novo{% endif %}: {{ cfg.titulo|lower }}</h2>
+{{ form.as_p }}
+<div class="acoes"><button class="btn p">Salvar</button>{% if objeto %}<a class="btn" href="{% url 'cadastro' tipo %}">Cancelar</a><button class="btn perigo" name="excluir" value="1" formnovalidate onclick="return confirm('Excluir?')">Excluir</button>{% endif %}</div>
+{% if tipo == 'equipes' %}<p class="muted" style="font-size:12px">Dias: 0=segunda, 1=terça ... 5=sábado, 6=domingo. Ex.: 1º turno seg–sex = 01234; 3º turno dom–qui = 60123. Turnos que viram o dia (22h–7h) contam no dia em que começam.</p>{% endif %}
+{% if tipo == 'rotas' %}<p class="muted" style="font-size:12px">O staging de avarias e volumes sem rota é fixo: PENDENCIAS. Imprima o código de barras de cada staging e cole no piso.</p>{% endif %}
+</form>
+</div>
+{% endblock %}

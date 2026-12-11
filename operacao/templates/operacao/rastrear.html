@@ -1,0 +1,21 @@
+{% extends "operacao/base.html" %}
+{% block titulo %}Rastrear{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Rastrear volume / NF-e</h1><p class="sub">Bipe ou digite a etiqueta do volume, a chave da NF-e ou o número da nota.</p></div></div>
+<form class="card filtros"><label class="lb" style="flex:1">Volume, chave ou número da NF<input class="in" name="q" value="{{ q }}" autofocus></label><button class="btn p">Rastrear</button></form>
+{% if nada %}<div class="card vazio">Nada encontrado para “{{ q }}”.</div>{% endif %}
+{% if nota %}
+<div class="kpis">
+<div class="kpi"><span>NF-e</span><b>{{ nota.numero }}</b><small>{{ nota.ciclo.cliente }} · ciclo <a href="{% url 'ciclo' nota.ciclo.pk %}">{{ nota.ciclo.codigo }}</a></small></div>
+<div class="kpi"><span>Destinatário</span><b style="font-size:16px">{{ nota.destinatario }}</b><small>{{ nota.cidade }}/{{ nota.uf }} · rota {{ nota.rota|default:"—" }}</small></div>
+<div class="kpi"><span>Situação</span><b style="font-size:18px">{{ nota.get_status_display }}</b><small>{% if nota.carga %}carga <a href="{% url 'carga' nota.carga.pk %}">{{ nota.carga.codigo }}</a>{% endif %} prazo {{ nota.ciclo.prazo_saida|date:"d/m" }}</small></div>
+</div>
+<div class="duas">
+<div class="card sem"><div style="padding:18px 18px 6px"><h2>Linha do tempo{% if volume %} do volume {{ volume.sequencia }}{% endif %}</h2></div><div class="box"><table class="t"><thead><tr><th>Quando</th><th>O que</th><th>Vol.</th><th>Onde</th><th>Quem</th><th>Obs.</th></tr></thead><tbody>
+{% for l in linha %}<tr><td>{{ l.quando|date:"d/m H:i:s" }}</td><td>{{ l.o_que }}</td><td>{{ l.volume }}</td><td>{{ l.onde }}</td><td>{{ l.quem }}</td><td class="muted">{{ l.obs }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+<div class="card sem"><div style="padding:18px 18px 6px"><h2>Volumes</h2></div><table class="t"><thead><tr><th>Vol.</th><th>Situação</th><th>Staging</th></tr></thead><tbody>
+{% for v in volumes %}<tr {% if v == volume %}style="background:#F4F8FD"{% endif %}><td><a href="?q={{ v.codigo }}">{{ v.sequencia }}/{{ nota.qtd_volumes }}</a></td><td>{{ v.get_status_display }}{% if v.avaria %} · avaria{% endif %}</td><td>{{ v.staging|default:"—" }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endif %}
+{% endblock %}
