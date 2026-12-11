@@ -1,0 +1,26 @@
+# Sobe o sistema e o banco num servidor só: docker compose up -d
+services:
+  db:
+    image: postgres:17
+    restart: always
+    environment:
+      POSTGRES_DB: crossdocking
+      POSTGRES_USER: cdlog
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - banco:/var/lib/postgresql/data
+  web:
+    build: .
+    restart: always
+    env_file: .env
+    environment:
+      MEDIA_ROOT: /app/media
+    ports:
+      - "8000:8000"
+    volumes:
+      - fotos:/app/media
+    depends_on:
+      - db
+volumes:
+  banco:
+  fotos:

@@ -1,0 +1,98 @@
+"""Leitura do XML da NF-e (modelo 55) para o que o cross docking precisa."""
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from xml.etree import ElementTree
+
+NS = "{http://www.portalfiscal.inf.br/nfe}"
+
+
+class XmlInvalido(ValueError):
+    pass
+
+
+@dataclass
+class DadosNFe:
+    chave: str
+    numero: str
+    serie: str
+    emissao: date | None
+    emitente_cnpj: str
+    emitente_nome: str
+    destinatario: str
+    destinatario_doc: str
+    cidade: str
+    uf: str
+    qtd_volumes: int
+    peso_kg: Decimal
+    valor: Decimal
+    xml: str
+
+
+def _txt(no, caminho):
+    if no is None:
+        return ""
+    achado = no.find("/".join(NS + parte for parte in caminho.split("/")))
+    return (achado.text or "").strip() if achado is not None else ""
+
+
+def _dec(valor):
+    try:
+        return Decimal(valor or "0")
+    except InvalidOperation:
+        return Decimal("0")
+
+
+def ler_nfe(conteudo: bytes) -> DadosNFe:
+    try:
+        raiz = ElementTree.fromstring(conteudo)
+    except ElementTree.ParseError as erro:
+        raise XmlInvalido(f"XML malformado: {erro}") from erro
+
+    inf = raiz.find(f".//{NS}infNFe")
+    if inf is None:
+        raise XmlInvalido("não é um XML de NF-e (infNFe não encontrado)")
+
+    chave = (inf.get("Id") or "").removeprefix("NFe")
+    if len(chave) != 44:
+        chave = _txt(raiz.find(f".//{NS}infProt"), "chNFe")
+    if len(chave) != 44 or not chave.isdigit():
+        raise XmlInvalido("chave de acesso não encontrada")
+
+    ide = inf.find(f"{NS}ide")
+    emit = inf.find(f"{NS}emit")
+    dest = inf.find(f"{NS}dest")
+    ender = dest.find(f"{NS}enderDest") if dest is not None else None
+
+    emissao = None
+    dh = _txt(ide, "dhEmi") or _txt(ide, "dEmi")
+    if len(dh) >= 10:
+        try:
+            emissao = date.fromisoformat(dh[:10])
+        except ValueError:
+            emissao = None
+
+    volumes, peso = 0, Decimal("0")
+    for vol in inf.findall(f"{NS}transp/{NS}vol"):
+        try:
+            volumes += int(float(_txt(vol, "qVol") or 0))
+        except ValueError:
+            pass
+        peso += _dec(_txt(vol, "pesoB") or _txt(vol, "pesoL"))
+
+    return DadosNFe(
+        chave=chave,
+        numero=_txt(ide, "nNF"),
+        serie=_txt(ide, "serie"),
+        emissao=emissao,
+        emitente_cnpj=_txt(emit, "CNPJ") or _txt(emit, "CPF"),
+        emitente_nome=_txt(emit, "xNome"),
+        destinatario=_txt(dest, "xNome"),
+        destinatario_doc=_txt(dest, "CNPJ") or _txt(dest, "CPF"),
+        cidade=_txt(ender, "xMun"),
+        uf=_txt(ender, "UF"),
+        qtd_volumes=max(volumes, 1),
+        peso_kg=peso,
+        valor=_dec(_txt(inf.find(f"{NS}total"), "ICMSTot/vNF")),
+        xml=conteudo.decode("utf-8", errors="replace"),
+    )

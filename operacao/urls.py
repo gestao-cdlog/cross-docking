@@ -1,0 +1,41 @@
+from django.urls import path
+
+from . import api, cadastros, relatorios, views
+
+urlpatterns = [
+    path("", views.inicio, name="inicio"),
+    path("painel/", views.painel, name="painel"),
+    path("importar/", views.importar, name="importar"),
+    path("ciclos/<int:pk>/", views.ciclo_detalhe, name="ciclo"),
+    path("recebimentos/", views.recebimentos, name="recebimentos"),
+    path("recebimentos/<int:pk>/", views.ordem_detalhe, name="ordem"),
+    path("cargas/", views.cargas, name="cargas"),
+    path("cargas/<int:pk>/", views.carga_detalhe, name="carga"),
+    path("cargas/<int:pk>/romaneio/", views.romaneio, name="romaneio"),
+    path("cargas/<int:pk>/ssw/", views.arquivo_ssw, name="ssw"),
+    path("pendencias/", views.pendencias, name="pendencias"),
+    path("rastrear/", views.rastrear, name="rastrear"),
+    path("relatorios/", relatorios.relatorio, name="relatorios"),
+    path("relatorios/<slug:nome>/", relatorios.relatorio, name="relatorio"),
+    path("cadastros/", cadastros.cadastro, name="cadastros"),
+    path("cadastros/<slug:tipo>/", cadastros.cadastro, name="cadastro"),
+    path("cadastros/<slug:tipo>/<int:pk>/", cadastros.cadastro, name="cadastro_editar"),
+    # coletor
+    path("coletor/", api.coletor, name="coletor"),
+    path("coletor/sw.js", api.service_worker),
+    path("api/eu/", api.eu),
+    path("api/ordens/", api.ordens),
+    path("api/ordens/<int:pk>/", api.ordem),
+    path("api/ordens/<int:pk>/bipar/", api.ordem_bipar),
+    path("api/ordens/<int:pk>/sem-etiqueta/", api.ordem_sem_etiqueta),
+    path("api/ordens/<int:pk>/avaria/", api.ordem_avaria),
+    path("api/ordens/<int:pk>/finalizar/", api.ordem_finalizar),
+    path("api/staging/validar/", api.staging_validar),
+    path("api/staging/bipar/", api.staging_bipar),
+    path("api/cargas/", api.cargas),
+    path("api/cargas/<int:pk>/", api.carga),
+    path("api/cargas/<int:pk>/bipar/", api.carga_bipar),
+    path("api/cargas/<int:pk>/finalizar/", api.carga_finalizar),
+    path("api/desfazer/", api.desfazer),
+    path("api/consulta/", api.consulta),
+]

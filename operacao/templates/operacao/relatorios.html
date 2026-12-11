@@ -1,0 +1,11 @@
+{% extends "operacao/base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Relatórios</h1><p class="sub">Todos exportam para Excel. A produtividade conta no dia em que o turno começou e na equipe cadastrada no usuário.</p></div></div>
+<nav class="abas">{% for slug, nome_r in relatorios.items %}<a href="{% url 'relatorio' slug %}?de={{ de|date:'Y-m-d' }}&ate={{ ate|date:'Y-m-d' }}" class="{% if slug == nome %}ativo{% endif %}">{{ nome_r }}</a>{% endfor %}</nav>
+<div class="card sem"><div style="padding:18px 18px 0"><h2>{{ titulo }}</h2>
+<form class="filtros">{% if nome != 'parados' %}<label class="lb">De<input class="in" type="date" name="de" value="{{ de|date:'Y-m-d' }}"></label><label class="lb">Até<input class="in" type="date" name="ate" value="{{ ate|date:'Y-m-d' }}"></label><button class="btn">Filtrar</button>{% else %}<span class="muted">Situação de agora: volumes ainda no CD com prazo de saída vencido.</span>{% endif %}<button class="btn" name="excel" value="1">Exportar Excel</button></form></div>
+<div class="box"><table class="t"><thead><tr>{% for c in cabecalho %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
+{% for l in linhas %}<tr>{% for v in l %}<td>{% if v.year %}{{ v|date:"d/m/Y" }}{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="{{ cabecalho|length }}" class="vazio">Sem dados no período.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

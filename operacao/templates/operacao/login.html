@@ -1,0 +1,26 @@
+{% load static %}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrar · CDLog Cross docking</title>
+<link rel="stylesheet" href="{% static 'operacao/app.css' %}">
+<link rel="manifest" href="{% static 'coletor/manifest.webmanifest' %}">
+<style>
+body{background:#13293D;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:16px}
+.login{background:#fff;border-radius:12px;padding:28px;width:100%;max-width:380px}
+.login .lb{margin-bottom:14px}.login .in{height:48px;font-size:16px}
+.login .btn{width:100%;min-height:50px;font-size:16px}
+</style>
+</head>
+<body>
+<form class="login" method="post">{% csrf_token %}
+  <div class="marca" style="padding:0 0 20px"><div class="logo">CD</div><div><b style="color:#17202B">CDLog Cross docking</b><small>Entre com seu usuário</small></div></div>
+  {% if form.errors %}<ul class="msgs"><li class="error">Usuário ou senha inválidos.</li></ul>{% endif %}
+  <label class="lb">Usuário<input class="in" name="username" autocomplete="username" autocapitalize="none" autofocus required value="{{ form.username.value|default:'' }}"></label>
+  <label class="lb">Senha<input class="in" type="password" name="password" autocomplete="current-password" required></label>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button class="btn p" type="submit">Entrar</button>
+</form>
+</body>
+</html>

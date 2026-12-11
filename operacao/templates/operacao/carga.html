@@ -1,0 +1,35 @@
+{% extends "operacao/base.html" %}{% load humanize %}
+{% block titulo %}{{ carga.codigo }}{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Carga {{ carga.codigo }} {% include "operacao/_status.html" with s=carga.status texto=carga.get_status_display %}</h1>
+<p class="sub">{{ carga.rota }} · staging {{ carga.rota.staging }} · {{ carga.veiculo }} · {{ carga.motorista }} · doca {{ carga.doca }}</p></div>
+<div class="acoes">{% if carga.status == 'EXP' %}<a class="btn" href="{% url 'romaneio' carga.pk %}" target="_blank">Imprimir romaneio</a><a class="btn p" href="{% url 'ssw' carga.pk %}">Arquivo SSW (CSV)</a><a class="btn" href="{% url 'ssw' carga.pk %}?formato=zip">XML das notas (ZIP)</a>{% endif %}
+{% if carga.status == 'LIB' %}<form method="post">{% csrf_token %}<button class="btn" name="acao" value="montagem">Voltar para montagem</button></form>{% endif %}</div></div>
+
+<div class="kpis">
+<div class="kpi"><span>Notas</span><b>{{ notas_carga|length }}</b></div>
+<div class="kpi"><span>Volumes</span><b>{{ totais.vol|default:0|intcomma }}</b>{% if carga.status != 'MON' %}<small>{{ contagem.lidos }} carregados de {{ contagem.esperados }}</small>{% endif %}</div>
+<div class="kpi"><span>Peso</span><b>{{ totais.peso|default:0|floatformat:0|intcomma }} kg</b><small>valor R$ {{ totais.valor|default:0|floatformat:2|intcomma }}</small></div>
+<div class="kpi {% if ocupacao > 100 %}alerta{% endif %}"><span>Ocupação do veículo</span><b>{% if ocupacao is not None %}{{ ocupacao }}%{% else %}—{% endif %}</b><div class="barra {% if ocupacao > 100 %}cheia{% endif %}"><i style="width:{% if ocupacao > 100 %}100{% else %}{{ ocupacao|default:0 }}{% endif %}%"></i></div><small>capacidade {{ carga.veiculo.capacidade_kg|intcomma }} kg</small></div>
+</div>
+
+{% if carga.status == 'MON' %}
+<form method="post" class="card sem">{% csrf_token %}
+<div style="padding:18px 18px 8px" class="topo"><div><h2>Notas da rota {{ carga.rota.codigo }} prontas para carregar</h2><p class="muted" style="margin:-6px 0 0">Só aparecem notas conferidas e sem pendência. Marque as que vão na carga.</p></div>
+<div class="acoes"><button class="btn" name="acao" value="notas">Salvar</button><button class="btn p" name="acao" value="liberar">Salvar e liberar para o coletor</button></div></div>
+<div class="box"><table class="t"><thead><tr><th><input type="checkbox" aria-label="Marcar todas" onclick="document.querySelectorAll('input[name=notas]').forEach(c=>c.checked=this.checked)"></th><th>NF</th><th>Cliente</th><th>Destinatário</th><th>Cidade</th><th class="n">Volumes</th><th class="n">Peso (kg)</th><th>Prazo de saída</th></tr></thead><tbody>
+{% for n in notas_carga %}<tr><td><input type="checkbox" name="notas" value="{{ n.pk }}" checked></td><td>{{ n.numero }}</td><td>{{ n.ciclo.cliente }}</td><td>{{ n.destinatario }}</td><td>{{ n.cidade }}/{{ n.uf }}</td><td class="n">{{ n.qtd_volumes }}</td><td class="n">{{ n.peso_kg|floatformat:1 }}</td><td>{{ n.ciclo.prazo_saida|date:"d/m" }}</td></tr>{% endfor %}
+{% for n in disponiveis %}<tr {% if n.ciclo.prazo_saida < hoje %}class="vencido"{% endif %}><td><input type="checkbox" name="notas" value="{{ n.pk }}"></td><td>{{ n.numero }}</td><td>{{ n.ciclo.cliente }}</td><td>{{ n.destinatario }}</td><td>{{ n.cidade }}/{{ n.uf }}</td><td class="n">{{ n.qtd_volumes }}</td><td class="n">{{ n.peso_kg|floatformat:1 }}</td><td>{{ n.ciclo.prazo_saida|date:"d/m" }}</td></tr>{% endfor %}
+{% if not notas_carga and not disponiveis %}<tr><td colspan="8" class="vazio">Nenhuma nota desta rota pronta para carregar.</td></tr>{% endif %}
+</tbody></table></div></form>
+{% else %}
+{% if carga.status == 'CAR' %}<div class="card">{% if carga.fim_carregamento %}<h2>Carregamento finalizado no coletor em {{ carga.fim_carregamento|date:"d/m H:i" }}</h2>
+<form method="post" class="filtros">{% csrf_token %}<label class="lb">Lacre<input class="in" name="lacre" required></label><button class="btn p" name="acao" value="fechar">Fechar carga e expedir</button></form>
+{% else %}<h2>Em carregamento no coletor: {{ contagem.lidos }} de {{ contagem.esperados }} volumes</h2><p class="muted">Quando o operador finalizar no coletor, o fechamento com lacre aparece aqui.</p>{% endif %}</div>{% endif %}
+{% if carga.status == 'EXP' %}<div class="card"><h2>Expedida em {{ carga.expedida_em|date:"d/m/Y H:i" }} · lacre {{ carga.lacre }}</h2></div>{% endif %}
+<div class="card sem"><div class="box"><table class="t"><thead><tr><th>NF</th><th>Cliente</th><th>Destinatário</th><th>Cidade</th><th class="n">Volumes</th><th class="n">Carregados</th><th class="n">Peso (kg)</th></tr></thead><tbody>
+{% for n in notas_carga %}<tr><td>{{ n.numero }}</td><td>{{ n.ciclo.cliente }}</td><td>{{ n.destinatario }}</td><td>{{ n.cidade }}/{{ n.uf }}</td><td class="n">{{ n.qtd_volumes }}</td><td class="n">{{ n.carregados }}</td><td class="n">{{ n.peso_kg|floatformat:1 }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endif %}
+{% if eventos %}<div class="card"><h2>Histórico</h2>{% for e in eventos %}<p class="muted" style="margin:4px 0">{{ e.criado_em|date:"d/m H:i" }} · {{ e.descricao }} · {{ e.usuario }}{% if e.supervisor %} (autorizado por {{ e.supervisor }}){% endif %}{% if e.motivo %} · {{ e.motivo }}{% endif %}</p>{% endfor %}</div>{% endif %}
+{% endblock %}

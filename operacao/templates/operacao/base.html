@@ -1,0 +1,34 @@
+{% load static %}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}Cross docking{% endblock %} · CDLog</title>
+<link rel="stylesheet" href="{% static 'operacao/app.css' %}">
+</head>
+<body>
+<div class="app">
+  <nav class="lado" aria-label="Menu">
+    <div class="marca"><div class="logo">CD</div><div><b>CDLog Cross docking</b><small>{{ request.filial|default:"" }}</small></div></div>
+    {% with u=request.resolver_match.url_name %}
+    <a class="menu {% if u == 'painel' %}ativo{% endif %}" href="{% url 'painel' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Painel</a>
+    <a class="menu {% if u == 'importar' or u == 'ciclo' %}ativo{% endif %}" href="{% url 'importar' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Importar NF-e</a>
+    <a class="menu {% if u == 'recebimentos' or u == 'ordem' %}ativo{% endif %}" href="{% url 'recebimentos' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>Recebimentos</a>
+    <a class="menu {% if u == 'cargas' or u == 'carga' %}ativo{% endif %}" href="{% url 'cargas' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>Cargas</a>
+    <a class="menu {% if u == 'pendencias' %}ativo{% endif %}" href="{% url 'pendencias' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5"/><path d="M12 18h.01"/></svg>Pendências</a>
+    <a class="menu {% if u == 'rastrear' %}ativo{% endif %}" href="{% url 'rastrear' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>Rastrear volume / NF-e</a>
+    <a class="menu {% if u == 'relatorios' or u == 'relatorio' %}ativo{% endif %}" href="{% url 'relatorios' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>Relatórios</a>
+    <a class="menu {% if u == 'cadastros' or u == 'cadastro' or u == 'cadastro_editar' %}ativo{% endif %}" href="{% url 'cadastros' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>Cadastros</a>
+    <a class="menu" href="{% url 'coletor' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Abrir coletor</a>
+    {% endwith %}
+    <div class="usuario">{{ user }}<small>{{ user.get_perfil_display }}{% if user.equipe %} · {{ user.equipe }}{% endif %}</small>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Sair</button></form>
+    </div>
+  </nav>
+  <main class="conteudo">
+    {% if messages %}<ul class="msgs">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+    {% block conteudo %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

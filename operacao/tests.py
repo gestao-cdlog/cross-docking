@@ -1,0 +1,250 @@
+from datetime import datetime, time, timedelta
+
+from django.test import TestCase
+from django.utils import timezone
+
+from . import servicos
+from .amostras import xml_nfe
+from .models import (
+    Carga, Divergencia, Doca, Equipe, Filial, Leitura, Motorista, NotaFiscal,
+    OrdemRecebimento, Rota, Usuario, Veiculo, Volume,
+)
+from .nfe import ler_nfe
+from .relatorios import produtividade
+from .servicos import ErroOperacao
+
+
+class Base(TestCase):
+    def setUp(self):
+        self.filial = Filial.objects.create(nome="CD Log Biguaçu")
+        self.turno1 = Equipe.objects.create(filial=self.filial, nome="1º turno", inicio=time(7), fim=time(16), dias="01234")
+        self.turno3 = Equipe.objects.create(filial=self.filial, nome="3º turno", inicio=time(22), fim=time(7), dias="60123")
+        self.sup = Usuario.objects.create_user("sup", password="segredo1", perfil=Usuario.SUPERVISOR, filial=self.filial, nome="Sup")
+        self.op = Usuario.objects.create_user("op", password="segredo1", perfil=Usuario.OPERADOR, filial=self.filial, equipe=self.turno1)
+        self.rota = Rota.objects.create(filial=self.filial, codigo="R01", nome="Floripa", staging="STG-R01", cidades="Florianópolis\nSão José")
+        self.doca = Doca.objects.create(filial=self.filial, codigo="D01")
+        self.doca2 = Doca.objects.create(filial=self.filial, codigo="D02")
+        self.veiculo = Veiculo.objects.create(placa="ABC1D23", capacidade_kg=1000)
+        self.motorista = Motorista.objects.create(nome="João")
+
+    def importar(self, *notas):
+        arquivos = [(f"{n}.xml", xml_nfe(n, volumes=v, cidade=c)) for n, v, c in notas]
+        return servicos.importar_xmls(self.filial, self.sup, arquivos)
+
+    def receber_tudo(self, ordem):
+        for vol in ordem.volumes():
+            servicos.bipar_recebimento(ordem, vol.codigo, self.op)
+        return servicos.finalizar_recebimento(ordem, self.op)
+
+
+class NfeTest(Base):
+    def test_le_xml(self):
+        dados = ler_nfe(xml_nfe(123, volumes=4, cidade="São José", peso="10.5"))
+        self.assertEqual(dados.numero, "123")
+        self.assertEqual(dados.qtd_volumes, 4)
+        self.assertEqual(dados.cidade, "São José")
+        self.assertEqual(len(dados.chave), 44)
+
+    def test_importa_cria_ciclo_volumes_e_rota(self):
+        res = self.importar((1, 3, "Florianópolis"), (2, 2, "SAO JOSE"), (3, 1, "Lages"))
+        self.assertEqual(len(res.ciclos), 1)
+        self.assertEqual(res.volumes, 6)
+        self.assertEqual(len(res.sem_rota), 1)
+        self.assertEqual(NotaFiscal.objects.get(numero="2").rota, self.rota)
+        ciclo = res.ciclos[0]
+        self.assertEqual(ciclo.prazo_saida, timezone.localdate() + timedelta(days=ciclo.cliente.lead_time_dias))
+
+    def test_nao_importa_duplicada(self):
+        xml = xml_nfe(1)
+        servicos.importar_xmls(self.filial, self.sup, [("a.xml", xml)])
+        res = servicos.importar_xmls(self.filial, self.sup, [("a.xml", xml)])
+        self.assertEqual(res.notas, 0)
+        self.assertEqual(len(res.duplicadas), 1)
+
+
+class FluxoTest(Base):
+    def test_fluxo_completo_sem_divergencia(self):
+        ciclo = self.importar((1, 2, "Florianópolis"), (2, 1, "Florianópolis")).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "xyz-1a23", "Carlos", self.doca, self.sup)
+        self.assertEqual(ordem.placa, "XYZ1A23")
+        with self.assertRaises(ErroOperacao):  # doca ocupada
+            servicos.criar_carga(self.filial, self.rota, self.veiculo, self.motorista, self.doca, self.sup)
+
+        r = self.receber_tudo(ordem)
+        self.assertEqual((r["faltas"], r["sobras"]), (0, 0))
+        ordem.refresh_from_db()
+        self.assertEqual(ordem.status, OrdemRecebimento.CONCLUIDA)
+        self.assertIsNone(self.doca.ocupacao())
+
+        for vol in ordem.volumes():
+            self.assertEqual(servicos.bipar_staging("STG-R01", vol.codigo, self.op)["cor"], "verde")
+
+        carga = servicos.criar_carga(self.filial, self.rota, self.veiculo, self.motorista, self.doca2, self.sup)
+        disponiveis = servicos.notas_disponiveis(self.rota)
+        self.assertEqual(disponiveis.count(), 2)
+        servicos.definir_notas(carga, [n.pk for n in disponiveis])
+        servicos.liberar_carga(carga, self.sup)
+        for vol in carga.volumes():
+            self.assertEqual(servicos.bipar_carregamento(carga, vol.codigo, self.op)["cor"], "verde")
+        self.assertEqual(servicos.bipar_carregamento(carga, vol.codigo, self.op)["cor"], "amarelo")
+        r = servicos.finalizar_carregamento(carga, self.op)
+        self.assertFalse(r["precisa_autorizacao"])
+        servicos.fechar_carga(carga, "L123", self.sup)
+        carga.refresh_from_db()
+        self.assertEqual(carga.status, Carga.EXPEDIDA)
+        self.assertFalse(carga.volumes().exclude(status=Volume.EXPEDIDO).exists())
+
+        from .ssw import arquivo_carga
+        nome, conteudo, _ = arquivo_carga(carga)
+        self.assertIn(carga.notas.first().chave, conteudo.decode("latin-1"))
+
+    def test_bipar_pela_chave_conta_um_volume_por_leitura(self):
+        ciclo = self.importar((1, 3, "Florianópolis")).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        chave = ciclo.notas.first().chave
+        cores = [servicos.bipar_recebimento(ordem, chave, self.op)["cor"] for _ in range(4)]
+        self.assertEqual(cores, ["verde", "verde", "verde", "amarelo"])
+
+    def test_faltas_sobras_e_aceite(self):
+        ciclo = self.importar((1, 3, "Florianópolis")).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        vols = list(ordem.volumes())
+        servicos.bipar_recebimento(ordem, vols[0].codigo, self.op)
+        self.assertEqual(servicos.bipar_recebimento(ordem, vols[0].codigo, self.op)["cor"], "amarelo")
+        self.assertEqual(servicos.bipar_recebimento(ordem, "ETIQUETA-ESTRANHA", self.op)["cor"], "vermelho")
+        r = servicos.finalizar_recebimento(ordem, self.op)
+        self.assertEqual((r["faltas"], r["sobras"]), (2, 1))
+        ordem.refresh_from_db()
+        self.assertEqual(ordem.status, OrdemRecebimento.COM_DIVERGENCIA)
+        self.assertEqual(servicos.notas_disponiveis(self.rota).count(), 0)
+
+        servicos.pedir_nova_bipagem(ordem, self.sup)
+        servicos.bipar_recebimento(ordem, vols[1].codigo, self.op)
+        r = servicos.finalizar_recebimento(ordem, self.op)
+        self.assertEqual(r["faltas"], 1)
+
+        ordem.refresh_from_db()
+        with self.assertRaises(ErroOperacao):
+            servicos.aceitar_diferenca(ordem, self.sup, "")
+        servicos.aceitar_diferenca(ordem, self.sup, "Falta no remetente")
+        ordem.refresh_from_db()
+        self.assertEqual(ordem.status, OrdemRecebimento.CONCLUIDA)
+        self.assertEqual(Volume.objects.get(pk=vols[2].pk).status, Volume.FALTA)
+        self.assertEqual(servicos.notas_disponiveis(self.rota).count(), 1)
+
+    def test_avaria_vai_para_pendencias_e_bloqueia_staging_errado(self):
+        ciclo = self.importar((1, 2, "Florianópolis")).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        v1, v2 = ordem.volumes()
+        servicos.registrar_avaria(ordem, v1.codigo, self.op, observacao="caixa amassada")
+        servicos.bipar_recebimento(ordem, v2.codigo, self.op)
+        servicos.finalizar_recebimento(ordem, self.op)
+        self.assertEqual(servicos.bipar_staging("STG-R01", v1.codigo, self.op)["titulo"], "Staging errado")
+        self.assertEqual(servicos.bipar_staging("PENDENCIAS", v1.codigo, self.op)["cor"], "verde")
+        self.assertEqual(servicos.notas_disponiveis(self.rota).count(), 0)
+        div = Divergencia.objects.get(tipo=Divergencia.AVARIA)
+        servicos.resolver_pendencia(div, "liberar", self.sup, "Cliente aceitou")
+        self.assertEqual(servicos.bipar_staging("STG-R01", v1.codigo, self.op)["cor"], "verde")
+        self.assertEqual(servicos.notas_disponiveis(self.rota).count(), 1)
+
+    def test_saida_com_falta_exige_supervisor_e_tira_a_nota(self):
+        ciclo = self.importar((1, 2, "Florianópolis"), (2, 1, "Florianópolis")).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        self.receber_tudo(ordem)
+        carga = servicos.criar_carga(self.filial, self.rota, self.veiculo, self.motorista, self.doca2, self.sup)
+        servicos.definir_notas(carga, [n.pk for n in servicos.notas_disponiveis(self.rota)])
+        servicos.liberar_carga(carga, self.sup)
+        nf1 = NotaFiscal.objects.get(numero="1")
+        servicos.bipar_carregamento(carga, nf1.volumes.first().codigo, self.op)
+        servicos.bipar_carregamento(carga, NotaFiscal.objects.get(numero="2").volumes.first().codigo, self.op)
+        r = servicos.finalizar_carregamento(carga, self.op)
+        self.assertTrue(r["precisa_autorizacao"])
+        with self.assertRaises(ErroOperacao):
+            servicos.autenticar_supervisor("op", "segredo1")
+        sup = servicos.autenticar_supervisor("sup", "segredo1")
+        r = servicos.finalizar_carregamento(carga, self.op, sup, "Volume não achado")
+        self.assertEqual(r["retiradas"], 1)
+        nf1.refresh_from_db()
+        self.assertIsNone(nf1.carga)
+        self.assertFalse(nf1.volumes.filter(status=Volume.CARREGADO).exists())
+        self.assertEqual(carga.notas.count(), 1)
+
+    def test_volume_de_outra_carga_e_vermelho(self):
+        ciclo = self.importar((1, 1, "Florianópolis"), (2, 1, "Lages")).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        self.receber_tudo(ordem)
+        carga = servicos.criar_carga(self.filial, self.rota, self.veiculo, self.motorista, self.doca2, self.sup)
+        servicos.definir_notas(carga, [n.pk for n in servicos.notas_disponiveis(self.rota)])
+        servicos.liberar_carga(carga, self.sup)
+        fora = NotaFiscal.objects.get(numero="2").volumes.first()
+        self.assertEqual(servicos.bipar_carregamento(carga, fora.codigo, self.op)["cor"], "vermelho")
+
+
+class TurnoTest(Base):
+    def test_terceiro_turno_conta_no_dia_que_comecou(self):
+        tz = timezone.get_current_timezone()
+        madrugada = datetime(2026, 12, 11, 3, 0, tzinfo=tz)
+        self.assertEqual(self.turno3.dia_do_turno(madrugada), madrugada.date() - timedelta(days=1))
+        noite = datetime(2026, 12, 10, 23, 0, tzinfo=tz)
+        self.assertEqual(self.turno3.dia_do_turno(noite), noite.date())
+        self.assertEqual(self.turno1.dia_do_turno(madrugada), madrugada.date())
+
+    def test_produtividade_pela_equipe_do_cadastro(self):
+        self.op.equipe = self.turno3
+        self.op.save()
+        ciclo = self.importar((1, 2, "Florianópolis")).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        tz = timezone.get_current_timezone()
+        agora = timezone.now()
+        madrugada = timezone.localtime(agora).replace(hour=2, minute=0)
+        if madrugada > agora:
+            madrugada -= timedelta(days=1)
+        for vol in ordem.volumes():
+            servicos.bipar_recebimento(ordem, vol.codigo, self.op, lido_em=madrugada.astimezone(tz))
+        leitura = Leitura.objects.filter(resultado=Leitura.OK).first()
+        self.assertEqual(leitura.dia_turno, madrugada.date() - timedelta(days=1))
+        self.assertEqual(leitura.equipe, self.turno3)
+        cab, linhas = produtividade(self.filial, leitura.dia_turno, leitura.dia_turno)
+        self.assertEqual(linhas[0][2], "3º turno")
+        self.assertEqual(linhas[0][3], 2)
+
+
+class TelasTest(Base):
+    def test_telas_abrem(self):
+        ciclo = self.importar((1, 2, "Florianópolis")).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        self.receber_tudo(ordem)
+        carga = servicos.criar_carga(self.filial, self.rota, self.veiculo, self.motorista, self.doca2, self.sup)
+        self.client.login(username="sup", password="segredo1")
+        urls = ["/painel/", "/importar/", f"/ciclos/{ciclo.pk}/", "/recebimentos/", f"/recebimentos/{ordem.pk}/",
+                f"/recebimentos/{ordem.pk}/?imprimir=1", "/cargas/", f"/cargas/{carga.pk}/", f"/cargas/{carga.pk}/romaneio/",
+                "/pendencias/", "/rastrear/?q=1", "/coletor/", "/coletor/sw.js"]
+        urls += [f"/relatorios/{n}/" for n in ["entradas-saidas", "produtividade", "parados", "divergencias", "tempo-cd"]]
+        urls += [f"/cadastros/{n}/" for n in ["filiais", "equipes", "clientes", "transportadoras", "veiculos", "motoristas", "docas", "rotas", "usuarios"]]
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+        resp = self.client.get("/relatorios/produtividade/?excel=1")
+        self.assertEqual(resp["Content-Type"].split(";")[0], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    def test_operador_nao_entra_no_web(self):
+        self.client.login(username="op", password="segredo1")
+        self.assertRedirects(self.client.get("/painel/"), "/coletor/")
+
+    def test_api_coletor(self):
+        ciclo = self.importar((1, 2, "Florianópolis")).ciclos[0]
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        self.client.login(username="op", password="segredo1")
+        lista = self.client.get("/api/ordens/").json()["ordens"]
+        self.assertEqual(lista[0]["codigo"], ordem.codigo)
+        vols = self.client.get(f"/api/ordens/{ordem.pk}/").json()["volumes"]
+        r = self.client.post(f"/api/ordens/{ordem.pk}/bipar/", {"codigo": vols[0]["codigo"], "lido_em": timezone.now().isoformat()},
+                             content_type="application/json").json()
+        self.assertEqual(r["cor"], "verde")
+        self.assertEqual(r["lidos"], 1)
+        r = self.client.post(f"/api/ordens/{ordem.pk}/finalizar/", {}, content_type="application/json").json()
+        self.assertEqual(r["faltas"], 1)
+        r = self.client.post("/api/staging/validar/", {"staging": "stg-r01"}, content_type="application/json").json()
+        self.assertEqual(r["staging"], "STG-R01")
+        r = self.client.get("/api/consulta/", {"codigo": vols[0]["codigo"]}).json()
+        self.assertEqual(r["status"], "Recebido")

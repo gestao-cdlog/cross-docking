@@ -1,0 +1,14 @@
+{
+  "name": "CDLog Coletor",
+  "short_name": "Coletor",
+  "start_url": "/coletor/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#13293D",
+  "theme_color": "#13293D",
+  "lang": "pt-BR",
+  "icons": [
+    {"src": "/static/coletor/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}

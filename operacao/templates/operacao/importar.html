@@ -1,0 +1,18 @@
+{% extends "operacao/base.html" %}{% load humanize %}
+{% block titulo %}Importar NF-e{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Importar NF-e</h1><p class="sub">Suba os XML da carga recebida. Cada cliente do lote vira um ciclo, com prazo de saída = hoje + prazo do cliente.</p></div></div>
+<form class="card" method="post" enctype="multipart/form-data">{% csrf_token %}
+  <div class="grade"><label class="lb" style="grid-column:span 3">Arquivos XML (pode escolher vários, ou um .zip)
+    <input class="in" style="padding-top:7px" type="file" name="xmls" accept=".xml,.zip" multiple required></label>
+    <button class="btn p" type="submit">Importar</button></div>
+</form>
+<div class="card sem"><div style="padding:18px 18px 0"><h2>Ciclos importados</h2>
+<form class="filtros"><label class="lb">De<input class="in" type="date" name="de" value="{{ de|date:'Y-m-d' }}"></label><label class="lb">Até<input class="in" type="date" name="ate" value="{{ ate|date:'Y-m-d' }}"></label><button class="btn">Filtrar</button><button class="btn" name="excel" value="1">Exportar Excel</button></form></div>
+<div class="box"><table class="t"><thead><tr><th>Ciclo</th><th>Importado em</th><th>Cliente</th><th class="n">Notas</th><th class="n">Volumes</th><th class="n">Peso (kg)</th><th>Prazo de saída</th><th>Recebimento</th></tr></thead><tbody>
+{% for c in ciclos %}<tr><td><a href="{% url 'ciclo' c.pk %}">{{ c.codigo }}</a>{% if c.sem_rota %} <span class="chip amarelo">{{ c.sem_rota }} sem rota</span>{% endif %}</td><td>{{ c.importado_em|date:"d/m H:i" }}</td><td>{{ c.cliente }}</td><td class="n">{{ c.n_notas }}</td><td class="n">{{ c.n_volumes|intcomma }}</td><td class="n">{{ c.peso|floatformat:0|intcomma }}</td>
+<td>{% if c.prazo_saida < hoje %}<span class="chip vermelho">{{ c.prazo_saida|date:"d/m/Y" }}</span>{% else %}{{ c.prazo_saida|date:"d/m/Y" }}{% endif %}</td>
+<td>{% if c.ordem %}<a href="{% url 'ordem' c.ordem.pk %}">{{ c.ordem.codigo }}</a> · {{ c.ordem.get_status_display }}{% else %}<a href="{% url 'recebimentos' %}?ciclo={{ c.pk }}">Registrar chegada</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="8" class="vazio">Nenhum ciclo no período.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}
