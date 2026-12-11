@@ -215,6 +215,20 @@ class CodigoCaixaTest(Base):
         cores = [servicos.bipar_carregamento(carga, ean, self.op)["cor"] for _ in range(3)]
         self.assertEqual(cores, ["verde", "verde", "amarelo"])
 
+    def test_fracoes_viram_caixa_mista(self):
+        xml = xml_nfe(30, volumes=3, itens=[("A1", "7891000000011", 2, "Biscoito"), ("B2", "7891000000028", "0.25", "Bala"),
+                                             ("C3", "7891000000035", "0.10", "Pirulito")])
+        servicos.importar_xmls(self.filial, self.sup, [("a.xml", xml)])
+        nota = NotaFiscal.objects.get(numero="30")
+        self.assertEqual(nota.qtd_volumes, 3)
+        mista = nota.volumes.get(sequencia=3)
+        self.assertTrue(mista.descricao.startswith("Caixa mista"))
+        ciclo = nota.ciclo
+        ordem = servicos.registrar_chegada(ciclo, "AAA1111", "X", self.doca, self.sup)
+        self.assertEqual(servicos.bipar_recebimento(ordem, "7891000000035", self.op)["cor"], "verde")
+        mista.refresh_from_db()
+        self.assertEqual(mista.status, Volume.RECEBIDO)
+
     def test_nota_sem_codigo_de_caixa_usa_volumes_do_transporte(self):
         xml = xml_nfe(20, volumes=3, itens=[("A1", "SEM GTIN", 2, "Granel")])
         res = servicos.importar_xmls(self.filial, self.sup, [("a.xml", xml)])

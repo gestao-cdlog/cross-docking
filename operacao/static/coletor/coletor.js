@@ -162,7 +162,7 @@
   function localizar(codigo, preferidos) {
     let v = estado.vols.find((x) => x.codigo === codigo);
     if (v) return v;
-    const daCaixa = estado.vols.filter((x) => x.ean === codigo || x.ean_trib === codigo || x.produto === codigo);
+    const daCaixa = estado.vols.filter((x) => x.ean === codigo || x.ean_trib === codigo || x.produto === codigo || (x.outros || []).includes(codigo));
     if (daCaixa.length) return daCaixa.find((x) => preferidos.includes(x.status)) || daCaixa[0];
     const m = codigo.match(/\d{44}/);
     if (!m) return null;

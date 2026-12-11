@@ -30,8 +30,10 @@ Staging (bloqueia staging errado) e Carregamento (saída com falta só com login
 
 **Regras principais**
 - Cada bipagem grava volume, usuário, equipe, local, data e hora. Nada é apagado.
-- **O operador bipa o código de barras da caixa, que vem no XML da nota** (`cEAN` ou `cEANTrib` de cada item; o `cProd` também é aceito). Na importação, cada item vira tantas caixas quanto a quantidade comercial (`qCom`), e cada leitura conta a próxima caixa com aquele código. Se várias notas da ordem têm o mesmo produto, a leitura vai para a próxima nota que ainda tem caixa pendente. No staging, a caixa vai para a nota da rota daquele staging.
-- Nota cujos itens não têm código de barras (ou com quantidade quebrada, como 12,5 kg) usa os volumes do transporte (`qVol`) e é bipada pela chave da NF-e ou pela etiqueta que a CDLog imprime ("Sem etiqueta"). A importação avisa quais notas caíram nessa regra.
+- **O operador bipa o código de barras da caixa, que vem no XML da nota** (`cEAN` do item, EAN-13; `cEANTrib` e `cProd` também são aceitos). Na importação, cada unidade inteira de `qCom` (uCom CX ou FD) vira uma caixa, e cada leitura conta a próxima caixa com aquele código. Se várias notas da ordem têm o mesmo produto, a leitura vai para a próxima nota que ainda tem caixa pendente. No staging, a caixa vai para a nota da rota daquele staging.
+- Frações (ex.: 0,25 CX de bonificação) vão juntas numa **caixa mista**, bipada pelo código de qualquer item fracionado dela ou pela chave da NF-e.
+- Nota com item sem código de barras (ex.: venda em KG ou UN) usa os volumes do transporte (`qVol`) e é bipada pela chave da NF-e ou pela etiqueta que a CDLog imprime ("Sem etiqueta"). A importação avisa quais notas caíram nessa regra.
+- Conferido com 193 XML reais (carga 142048, Ninfa): 3.345 caixas, exatamente o total de `qVol`; 44 notas têm caixa mista e 2 caem na regra da chave.
 - Só entra em carga a nota com a ordem concluída, todos os volumes recebidos e sem pendência.
 - Produtividade: conta na equipe cadastrada no usuário e no dia em que o turno começou (o 3º turno, 22h–7h, conta no dia em que entrou).
 
@@ -67,7 +69,7 @@ Configure o leitor (DataWedge na Zebra, Scanner Settings na Honeywell) em modo t
 
 ## Pontos a confirmar com a operação
 
-- **Qual campo do XML é o código da caixa.** Hoje aceita `cEAN`, `cEANTrib` e `cProd`, e conta uma caixa por unidade de `qCom`. Se algum cliente fatura em unidade e não em caixa, a quantidade de caixas precisa vir de outro campo; vale conferir com um XML real.
+- Os XML conferidos são todos de um cliente (Ninfa). Cliente que fature em unidade (UN) com código de barras teria uma "caixa" por unidade; vale conferir um XML de cada cliente novo.
 - Cliente novo que aparece na importação é cadastrado com prazo de saída de 2 dias; confira em Cadastros.
 
 ## Estrutura

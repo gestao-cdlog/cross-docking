@@ -25,7 +25,7 @@ def xml_nfe(numero, emitente="Bella Cosméticos Ltda", cnpj_emit="11222333000181
         itens = [(f"P{numero}", f"789{int(numero):010d}", volumes, f"Produto da NF {numero}")]
     det = "".join(
         f'<det nItem="{i}"><prod><cProd>{cprod}</cProd><cEAN>{ean}</cEAN><xProd>{desc}</xProd>'
-        f'<uCom>CX</uCom><qCom>{qtd}.0000</qCom><cEANTrib>{ean}</cEANTrib></prod></det>'
+        f'<uCom>CX</uCom><qCom>{qtd}</qCom><cEANTrib>{ean}</cEANTrib></prod></det>'
         for i, (cprod, ean, qtd, desc) in enumerate(itens, start=1)
     )
     return MODELO.format(chave=chave, numero=numero, data=data, cnpj_emit=cnpj_emit, emitente=emitente,

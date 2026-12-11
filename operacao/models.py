@@ -356,6 +356,10 @@ class Volume(models.Model):
     ean_trib = models.CharField("código de barras tributável (cEANTrib)", max_length=14, blank=True, db_index=True)
     produto = models.CharField("código do produto (cProd)", max_length=60, blank=True, db_index=True)
     descricao = models.CharField("descrição", max_length=120, blank=True)
+    outros_codigos = models.CharField(
+        "outros códigos", max_length=255, blank=True,
+        help_text="Caixa mista (itens fracionados): códigos dos outros itens que vão nela.",
+    )
     status = models.CharField(max_length=3, choices=STATUS, default=ESPERADO)
     staging = models.CharField(max_length=30, blank=True)
     avaria = models.BooleanField(default=False)

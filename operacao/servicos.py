@@ -109,15 +109,13 @@ def importar_xmls(filial, usuario, arquivos):
                 caixas = caixas_da_nota(dados)
                 if caixas is None:
                     # sem código de caixa nos itens: volumes do transp/vol, bipados pela chave ou etiqueta CDLog
-                    caixas = [None] * dados.qtd_volumes
+                    caixas = [{}] * dados.qtd_volumes
                     resultado.sem_codigo.append(f"NF {nota.numero}")
                 elif len(caixas) != dados.qtd_volumes:
                     resultado.volumes_diferentes.append(f"NF {nota.numero} ({len(caixas)} caixas nos itens, {dados.qtd_volumes} no transporte)")
                 Volume.objects.bulk_create(
-                    Volume(nota=nota, sequencia=i, codigo=f"{nota.chave}-{i:03d}",
-                           ean=item.ean if item else "", ean_trib=item.ean_trib if item else "",
-                           produto=item.codigo_produto[:60] if item else "", descricao=item.descricao[:120] if item else "")
-                    for i, item in enumerate(caixas, start=1)
+                    Volume(nota=nota, sequencia=i, codigo=f"{nota.chave}-{i:03d}", **caixa)
+                    for i, caixa in enumerate(caixas, start=1)
                 )
                 if len(caixas) != nota.qtd_volumes:
                     nota.qtd_volumes = len(caixas)
@@ -131,22 +129,39 @@ LIMITE_CAIXAS_ITEM = 5000
 
 
 def caixas_da_nota(dados):
-    """Uma caixa por unidade comercial (qCom) de cada item que tem código de barras.
+    """Caixas da nota a partir dos itens do XML (uCom CX ou FD, qCom = quantidade de caixas).
 
-    Devolve None quando a nota não serve para bipar pela caixa (item sem código
-    de barras ou quantidade quebrada, como 12,5 kg).
+    Cada unidade inteira de qCom vira uma caixa com o cEAN do item. As frações
+    (ex.: 0,25 CX de bonificação) vão juntas em "caixa mista" (o que sobra do qVol,
+    mínimo 1), que pode ser bipada pelo código de qualquer item fracionado ou pela
+    chave da NF-e.
+    Devolve None quando algum item não tem código de barras (ex.: venda em KG):
+    aí a nota usa os volumes do transporte e é bipada pela chave.
     """
     if not dados.itens:
         return None
-    caixas = []
+    caixas, fracionados = [], []
     for item in dados.itens:
-        if not (item.ean or item.ean_trib):
+        codigo = item.ean or item.ean_trib
+        if not codigo or item.quantidade <= 0:
             return None
-        qtd = item.quantidade
-        if qtd != qtd.to_integral_value() or not 1 <= qtd <= LIMITE_CAIXAS_ITEM:
+        inteiras = int(item.quantidade)
+        if inteiras > LIMITE_CAIXAS_ITEM:
             return None
-        caixas.extend([item] * int(qtd))
-    return caixas
+        caixa = {"ean": item.ean, "ean_trib": item.ean_trib, "produto": item.codigo_produto[:60],
+                 "descricao": item.descricao[:120], "outros_codigos": ""}
+        caixas.extend([caixa] * inteiras)
+        if item.quantidade > inteiras:
+            fracionados.append(item)
+    if fracionados:
+        # quantas caixas mistas: o que sobra dos volumes do transporte (mínimo 1)
+        n_mistas = max(1, dados.qtd_volumes - len(caixas))
+        codigos = list(dict.fromkeys((i.ean or i.ean_trib) for i in fracionados))
+        mista = {"ean": codigos[0], "ean_trib": "", "produto": "",
+                 "descricao": f"Caixa mista ({len(fracionados)} item(ns) fracionado(s))",
+                 "outros_codigos": " ".join(codigos[1:])[:255]}
+        caixas.extend([mista] * n_mistas)
+    return caixas or None
 
 
 def reatribuir_rotas(ciclo):
@@ -222,7 +237,10 @@ def _localizar(codigo, volumes, status_preferido):
 
 
 def por_codigo_caixa(volumes, codigo):
-    return volumes.filter(Q(ean=codigo) | Q(ean_trib=codigo) | Q(produto=codigo)).order_by("nota__numero", "sequencia")
+    filtro = Q(ean=codigo) | Q(ean_trib=codigo) | Q(produto=codigo)
+    if len(codigo) >= 8:
+        filtro |= Q(outros_codigos__contains=codigo)
+    return volumes.filter(filtro).order_by("nota__numero", "sequencia")
 
 
 def _desc(vol):
