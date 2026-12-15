@@ -39,7 +39,7 @@ Armazenar (guarda a caixa numa posição palete ou no staging da rota) e Carrega
 - **Tempo de descarga:** vem do coletor. Início = primeira caixa bipada, fim = última caixa bipada (hora do coletor, vale também para leitura feita sem rede). O supervisor pode corrigir. O coletor mostra a descarga no resumo ao finalizar.
 - **Ocorrências:** faltas, sobras e avarias da conferência, uma linha por nota e produto (código, produto, quantidade, nota, motivo). Falta liberada para nova bipagem não conta.
 - **E-mail:** botão "Enviar por e-mail" manda o PDF para os e-mails de ocorrência do cliente (Cadastros > Clientes), com o resumo da ocorrência no corpo. O envio fica marcado em "Enviado e-mail".
-- **SSW:** botão "Enviar ocorrências ao SSW" manda uma ocorrência por nota pela WebAPI de Recepção de Ocorrências: falta = 50 (FALTA DE MERCADORIA), avaria = 53 (MERCADORIA AVARIADA). Guarda protocolo ou erro de cada nota e reenvia só o que falhou. Pré-requisito: pedir ao SSW os EDI SSW2269 e SSW2173 para o CNPJ de `SSW_CNPJ_EDI` e um usuário de API.
+- **SSW:** botão "Enviar ocorrências ao SSW" manda uma ocorrência por nota pela WebAPI de Recepção de Ocorrências: falta = 41, avaria = 53 (códigos da CDLog no SSW, ajustáveis no `.env`). Guarda protocolo ou erro de cada nota e reenvia só o que falhou. Usa o mesmo acesso de API do chatbot (`SSW_*` no `.env`); o CNPJ precisa ter os EDI SSW2269 e SSW2173 liberados.
 
 **Regras principais**
 - Cada bipagem grava volume, usuário, equipe, local, data e hora. Nada é apagado.

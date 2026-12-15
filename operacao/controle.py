@@ -19,11 +19,12 @@ from .models import Divergencia, Leitura, OcorrenciaSSW
 from .nfe import dados_complementares
 from .servicos import ErroOperacao, texto_descarga
 
-# códigos da tabela de ocorrências do SSW (WebAPI Recepção de Ocorrências)
-CODIGOS_SSW = {
-    Divergencia.FALTA: (50, "FALTA DE MERCADORIA"),
-    Divergencia.AVARIA: (53, "MERCADORIA AVARIADA"),
-}
+def codigos_ssw():
+    """Código e descrição da ocorrência no SSW por tipo. Padrão da CDLog: falta 41, avaria 53 (ajustável no .env)."""
+    return {
+        Divergencia.FALTA: (settings.SSW_CODIGO_FALTA, "FALTA DE MERCADORIA"),
+        Divergencia.AVARIA: (settings.SSW_CODIGO_AVARIA, "MERCADORIA AVARIADA"),
+    }
 MOTIVO = {Divergencia.FALTA: "Falta", Divergencia.AVARIA: "Avaria", Divergencia.SOBRA: "Sobra"}
 
 
@@ -65,7 +66,7 @@ def notas_com_ocorrencia(ordem, linhas=None):
     """Uma entrada por NF-e e tipo (falta/avaria): é o que vai para o SSW."""
     resultado = OrderedDict()
     for linha in linhas if linhas is not None else linhas_ocorrencia(ordem):
-        if linha["nota"] is None or linha["tipo"] not in CODIGOS_SSW:
+        if linha["nota"] is None or linha["tipo"] not in (Divergencia.FALTA, Divergencia.AVARIA):
             continue
         item = resultado.setdefault((linha["nota"].pk, linha["tipo"]), {
             "nota": linha["nota"], "tipo": linha["tipo"], "motivo": MOTIVO[linha["tipo"]], "caixas": 0, "itens": [],
@@ -103,6 +104,8 @@ def dados_controle(ordem):
         "tem_ocorrencia": bool(linhas),
         "conferente": conferentes(ordem),
         "ocorrencias_ssw": list(ordem.ocorrencias_ssw.select_related("nota")),
+        "codigo_falta": settings.SSW_CODIGO_FALTA,
+        "codigo_avaria": settings.SSW_CODIGO_AVARIA,
     }
 
 
@@ -235,7 +238,7 @@ def preparar_ocorrencias_ssw(ordem):
     agora = timezone.localtime()
     vistas = set()
     for item in notas_com_ocorrencia(ordem):
-        codigo, descricao = CODIGOS_SSW[item["tipo"]]
+        codigo, descricao = codigos_ssw()[item["tipo"]]
         complemento = (f"Recebimento CDLog {ordem.codigo} em {agora:%d/%m/%Y}: {item['motivo'].lower()} de "
                        f"{item['caixas']} cx. " + "; ".join(item["itens"]))[:500]
         oc, criada = OcorrenciaSSW.objects.get_or_create(

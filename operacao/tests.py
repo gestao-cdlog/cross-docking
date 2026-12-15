@@ -466,7 +466,7 @@ class ControleRecebimentoTest(Base):
         self.assertEqual(len(envios), 2)
         self.assertEqual(envios[0][2], {"authorization": "tok123"})
         codigos = sorted((c[1]["nf"]["numeroNFe"], c[1]["ocorrencia"]["codigo"]) for c in envios)
-        self.assertEqual(codigos, [(10, 50), (11, 53)])
+        self.assertEqual(codigos, [(10, 41), (11, 53)])
         self.assertEqual(envios[0][1]["ocorrencia"]["unidade"], "BIG")
         self.assertEqual(OcorrenciaSSW.objects.filter(status=OcorrenciaSSW.ENVIADA, protocolo="999").count(), 2)
         with self.assertRaises(ErroOperacao):  # nada mais a enviar

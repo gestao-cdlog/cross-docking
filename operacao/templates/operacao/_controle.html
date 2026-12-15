@@ -74,7 +74,7 @@
 {% if c.notas_ocorrencia or c.ocorrencias_ssw %}
 <div class="card sem">
   <div style="padding:18px 18px 6px" class="ctl-acoes"><div><h2>Notas com ocorrência no SSW</h2>
-  <p class="muted">Falta = ocorrência 50 (falta de mercadoria), avaria = 53 (mercadoria avariada), uma por nota.</p></div>
+  <p class="muted">Falta = ocorrência {{ c.codigo_falta }}, avaria = {{ c.codigo_avaria }}, uma por nota fiscal.</p></div>
   <form method="post">{% csrf_token %}<input type="hidden" name="aba" value="controle"><button class="btn p" name="acao" value="ssw"
     onclick="return confirm('Enviar as ocorrências das notas ao SSW?')">Enviar ocorrências ao SSW</button></form></div>
   <div class="box"><table class="t"><thead><tr><th>NF</th><th>Destinatário</th><th>Ocorrência</th><th class="n">Caixas</th><th>SSW</th><th>Protocolo / retorno</th></tr></thead><tbody>
