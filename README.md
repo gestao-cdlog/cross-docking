@@ -34,6 +34,18 @@ Armazenar (guarda a caixa numa posição palete ou no staging da rota) e Carrega
 - Recebimento: o operador bipa a posição e depois as caixas que colocou nela (tela Armazenar). Qualquer caixa pode ir para qualquer posição, menos caixa com avaria.
 - Expedição: o coletor mostra "Onde pegar" com a posição de cada produto da carga, em ordem de endereço, e a web imprime o Mapa de separação da carga. Consulta e Rastrear mostram o que tem em cada posição.
 
+**Controle de Recebimento (documento para o cliente)**
+- Recebimentos > ordem > aba **Controle de recebimento**: o mesmo modelo do papel da CDLog. Vem preenchido com chegada, descarga, cliente, origem (cidade do emitente no XML), transportadora (XML), motorista, placa, peso, valor, volumes, quantidade de NF-e e as ocorrências. O supervisor completa veículo, placa da carreta, transporte, cubagem, lacre, data de saída, paletes (PBR, CHEP, descartável, quebrados) e os lançamentos (KPI, controle de paletes).
+- **Tempo de descarga:** vem do coletor. Início = primeira caixa bipada, fim = última caixa bipada (hora do coletor, vale também para leitura feita sem rede). O supervisor pode corrigir. O coletor mostra a descarga no resumo ao finalizar.
+- **Ocorrências:** faltas, sobras e avarias da conferência, uma linha por nota e produto (código, produto, quantidade, nota, motivo). Falta liberada para nova bipagem não conta.
+- **E-mail:** botão "Enviar por e-mail" manda o PDF para os e-mails de ocorrência do cliente (Cadastros > Clientes), com o resumo da ocorrência no corpo. O envio fica marcado em "Enviado e-mail".
+- **SSW:** botão "Enviar ocorrências ao SSW" manda uma ocorrência por nota pela WebAPI de Recepção de Ocorrências: falta = 41, avaria = 53 (códigos da CDLog no SSW, ajustáveis no `.env`). Guarda protocolo ou erro de cada nota e reenvia só o que falhou. Usa o mesmo cadastro da WebAPI do bot de Ocorrências do sistema Gestão CDLog (`SSW_API_USUARIO`, `SSW_API_SENHA`, `SSW_API_DOMINIO`, `SSW_API_CNPJ`).
+
+**Estoque de paletes**
+- No Controle de Recebimento o supervisor marca se a carga é **paletizada** ou **batida** (obrigatório). Paletizada abre as quantidades (PBR, CHEP, descartável, quebrados) e exige ao menos um palete.
+- Ao salvar, os paletes entram sozinhos no estoque (menu **Paletes**), no nome do cliente; corrigir o controle refaz a entrada.
+- Na tela Paletes: saldo por tipo e por cliente, saídas (devolução ao cliente, troca com a transportadora, uso na expedição, descarte) e ajustes, com Excel. Saída maior que o saldo é bloqueada.
+
 **Regras principais**
 - Cada bipagem grava volume, usuário, equipe, local, data e hora. Nada é apagado.
 - **O operador bipa o código de barras da caixa, que vem no XML da nota** (`cEAN` do item, EAN-13; `cEANTrib` e `cProd` também são aceitos). Na importação, cada unidade inteira de `qCom` (uCom CX ou FD) vira uma caixa, e cada leitura conta a próxima caixa com aquele código. Se várias notas da ordem têm o mesmo produto, a leitura vai para a próxima nota que ainda tem caixa pendente. No staging, a caixa vai para a nota da rota daquele staging.
@@ -58,10 +70,29 @@ O coletor fica em http://localhost:8000/coletor/ (no celular, use o IP do comput
 
 Testes automáticos: `python manage.py test operacao`.
 
+### E-mail e SSW no Mac
+
+Crie um arquivo chamado `.env` na pasta do sistema (a mesma do `manage.py`) com as linhas abaixo e reinicie o `runserver`. Esse arquivo não vai para o GitHub.
+
+```
+EMAIL_HOST=smtp.umbler.com
+EMAIL_PORT=587
+EMAIL_HOST_USER=seu-email@cdlog.log.br
+EMAIL_HOST_PASSWORD=senha-do-email
+DEFAULT_FROM_EMAIL=CDLog Logística <seu-email@cdlog.log.br>
+
+SSW_API_DOMINIO=CDL
+SSW_API_CNPJ=28612105000110
+SSW_API_USUARIO=usuario-da-api-do-bot-de-ocorrencias
+SSW_API_SENHA=senha-da-api-do-bot-de-ocorrencias
+```
+
+Usuário e senha do SSW são os mesmos do bot de Ocorrências do sistema Gestão CDLog. Sem as linhas de e-mail, o e-mail não sai: aparece só no Terminal.
+
 ## Colocar em produção
 
 1. Servidor Linux com Docker (uma VPS pequena de 2 GB de RAM basta para começar).
-2. `cp .env.example .env` e preencha `SECRET_KEY`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` e as senhas.
+2. `cp .env.example .env` e preencha `SECRET_KEY`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` e as senhas, o SMTP do e-mail (`EMAIL_*`) e o acesso à API do SSW (`SSW_API_*`, os mesmos do sistema Gestão CDLog). Sem `EMAIL_HOST` o e-mail só sai no log.
 3. `docker compose up -d --build`
 4. `docker compose exec web python manage.py configurar_cdlog --filial "CD Log Biguaçu" --docas 8 --login SEU_LOGIN --senha SUA_SENHA`
    (cria a filial, as 4 equipes de turno, as docas e o primeiro supervisor).

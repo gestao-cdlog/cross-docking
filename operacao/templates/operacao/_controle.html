@@ -1,0 +1,99 @@
+{% load humanize %}
+<div class="card ctl-acoes">
+  <div><h2>Controle de Recebimento</h2>
+  <p class="muted">Os campos em cinza vêm das notas e do coletor. Complete o que faltar, salve, confira o PDF e envie ao cliente.
+  {% if ordem.email_enviado_em %}<br><b>E-mail enviado</b> em {{ ordem.email_enviado_em|date:"d/m/Y H:i" }} para {{ ordem.email_enviado_para }}.{% endif %}</p></div>
+  <div class="acoes">
+    <a class="btn" href="?pdf=1" target="_blank">Ver PDF</a>
+    <form method="post">{% csrf_token %}<input type="hidden" name="aba" value="controle">
+      <button class="btn p" name="acao" value="email" {% if not c.cliente.lista_emails %}disabled title="Cadastre os e-mails de ocorrência do cliente"{% endif %}
+        onclick="return confirm('Enviar o Controle de Recebimento para {{ c.cliente.lista_emails|join:", " }}?')">{% if ordem.email_enviado_em %}Reenviar{% else %}Enviar{% endif %} por e-mail</button></form>
+  </div>
+</div>
+{% if not c.cliente.lista_emails %}<p class="aviso">O cliente {{ c.cliente }} não tem e-mail de ocorrência. <a href="{% url 'cadastro_editar' 'clientes' c.cliente.pk %}">Cadastrar e-mails</a></p>{% endif %}
+
+<form class="card ctl" method="post">{% csrf_token %}<input type="hidden" name="acao" value="controle"><input type="hidden" name="aba" value="controle">
+  <h3>Chegada e descarga</h3>
+  <div class="grade">
+    <label class="lb">Chegada (data e hora){{ form.chegada }}</label>
+    <label class="lb">Início da descarga{{ form.inicio_descarga }}</label>
+    <label class="lb">Fim da descarga{{ form.fim_descarga }}</label>
+    <label class="lb">Data da saída{{ form.saida }}</label>
+  </div>
+  <p class="muted" style="font-size:12px">Descarga: primeira e última caixa bipada no coletor{% if c.descarga %} ({{ c.descarga }}){% endif %}. Corrija se precisar.</p>
+
+  <h3>Embarcador</h3>
+  <div class="grade">
+    <label class="lb">Cliente<input class="in auto" value="{{ c.cliente.razao_social }}" readonly></label>
+    <label class="lb">Origem<input class="in auto" value="{{ c.origem }}" readonly></label>
+  </div>
+
+  <h3>Dados da carga</h3>
+  <div class="grade">
+    <label class="lb">Motorista{{ form.motorista }}</label>
+    <label class="lb">Transportadora{{ form.transportadora }}</label>
+    <label class="lb">Veículo{{ form.tipo_veiculo }}</label>
+    <label class="lb">Placa{{ form.placa }}</label>
+    <label class="lb">Placa da carreta{{ form.placa_carreta }}</label>
+    <label class="lb">Transporte{{ form.transporte }}</label>
+    <label class="lb">Cubagem (m³){{ form.cubagem_m3 }}</label>
+    <label class="lb">Lacre{{ form.lacre }}</label>
+    <label class="lb">Peso (kg)<input class="in auto" value="{{ c.peso|floatformat:3 }}" readonly></label>
+    <label class="lb">Valor da carga (R$)<input class="in auto" value="{{ c.valor|floatformat:2|intcomma }}" readonly></label>
+    <label class="lb">Volumes<input class="in auto" value="{{ c.volumes }}" readonly></label>
+    <label class="lb">Quant. NF-e<input class="in auto" value="{{ c.qtd_notas }}" readonly></label>
+  </div>
+
+  <h3>Paletes</h3>
+  <div class="checks" id="tipo-carga">{% for r in form.tipo_carga %}<label>{{ r.tag }} Carga {{ r.choice_label|lower }}</label>{% endfor %}</div>
+  <div id="qtd-paletes" {% if ordem.tipo_carga != 'PAL' %}hidden{% endif %}>
+    <p class="muted" style="font-size:12px;margin:10px 0">Carga paletizada: informe os paletes recebidos (obrigatório). Ao salvar, eles entram no <a href="{% url 'paletes' %}">estoque de paletes</a>.</p>
+    <div class="grade">
+      <label class="lb">PBR{{ form.paletes_pbr }}</label>
+      <label class="lb">CHEP{{ form.paletes_chep }}</label>
+      <label class="lb">Descartável{{ form.paletes_descartaveis }}</label>
+      <label class="lb">Quebrados{{ form.paletes_quebrados }}</label>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const caixa = document.getElementById("qtd-paletes");
+      document.querySelectorAll("#tipo-carga input").forEach((r) => r.addEventListener("change", () => {
+        caixa.hidden = r.value !== "PAL" || !r.checked;
+        caixa.querySelectorAll("input").forEach((i) => { i.required = !caixa.hidden; });
+      }));
+    })();
+  </script>
+
+  <h3>Lançamentos</h3>
+  <div class="checks">
+    <label>{{ form.lancado_kpi }} KPI</label>
+    <label><input type="checkbox" disabled {% if ordem.lancado_paletes %}checked{% endif %}> Controle de paletes (lança sozinho)</label>
+    <label><input type="checkbox" disabled {% if ordem.email_enviado_em %}checked{% endif %}> Enviado e-mail (marca sozinho)</label>
+  </div>
+  <p class="muted" style="font-size:12px">Conferente: {{ c.conferente|default:"—" }}</p>
+  <button class="btn p">Salvar controle</button>
+</form>
+
+<div class="card sem">
+  <div style="padding:18px 18px 6px"><h2>Ocorrências / divergências: {% if c.tem_ocorrencia %}SIM{% else %}NÃO{% endif %}</h2>
+  <p class="muted">Vem da conferência no coletor (faltas, sobras e avarias). Uma linha por nota e produto.</p></div>
+  <div class="box"><table class="t"><thead><tr><th>Código</th><th>Produto</th><th class="n">Quant.</th><th>Nota</th><th>Motivo</th></tr></thead><tbody>
+  {% for l in c.linhas %}<tr><td>{{ l.codigo }}</td><td>{{ l.produto }}</td><td class="n">{{ l.quant }}</td><td>{{ l.nota.numero|default:"—" }}</td><td>{{ l.motivo }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="vazio">{% if ordem.status == 'AGU' or ordem.status == 'CON' %}A conferência ainda não foi finalizada.{% else %}Sem ocorrências.{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+
+{% if c.notas_ocorrencia or c.ocorrencias_ssw %}
+<div class="card sem">
+  <div style="padding:18px 18px 6px" class="ctl-acoes"><div><h2>Notas com ocorrência no SSW</h2>
+  <p class="muted">Falta = ocorrência {{ c.codigo_falta }}, avaria = {{ c.codigo_avaria }}, uma por nota fiscal.</p></div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="aba" value="controle"><button class="btn p" name="acao" value="ssw"
+    onclick="return confirm('Enviar as ocorrências das notas ao SSW?')">Enviar ocorrências ao SSW</button></form></div>
+  <div class="box"><table class="t"><thead><tr><th>NF</th><th>Destinatário</th><th>Ocorrência</th><th class="n">Caixas</th><th>SSW</th><th>Protocolo / retorno</th></tr></thead><tbody>
+  {% for n in c.notas_ocorrencia %}<tr><td>{{ n.nota.numero }}</td><td>{{ n.nota.destinatario }}</td><td>{{ n.motivo }}</td><td class="n">{{ n.caixas }}</td>
+    <td>{% for o in c.ocorrencias_ssw %}{% if o.nota_id == n.nota.pk and o.tipo == n.tipo %}{% include "operacao/_status.html" with s=o.status texto=o.get_status_display tipo='ssw' %}{% endif %}{% empty %}Não enviada{% endfor %}</td>
+    <td>{% for o in c.ocorrencias_ssw %}{% if o.nota_id == n.nota.pk and o.tipo == n.tipo %}{{ o.protocolo|default:o.resposta }}{% endif %}{% endfor %}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endif %}

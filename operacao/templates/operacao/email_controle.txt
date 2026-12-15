@@ -1,0 +1,23 @@
+{% load humanize %}{% autoescape off %}Prezados,
+
+Segue em anexo o Controle de Recebimento da carga {{ cliente.razao_social }} recebida na CDLog Logística ({{ ordem.filial }}).
+
+Chegada: {{ ordem.chegada|date:"d/m/Y H:i" }}
+Descarga: {{ descarga|default:"-" }}
+Placa: {{ ordem.placa }}{% if ordem.placa_carreta %} / {{ ordem.placa_carreta }}{% endif %} - Motorista: {{ ordem.motorista }}
+NF-e: {{ qtd_notas }} - Volumes: {{ volumes }} - Peso: {{ peso|floatformat:3 }} kg - Valor: R$ {{ valor|floatformat:2|intcomma }}
+{% if ordem.lacre %}Lacre: {{ ordem.lacre }}
+{% endif %}{% if ordem.tipo_carga == 'PAL' %}Carga paletizada: {{ ordem.total_paletes }} palete(s) - PBR {{ ordem.paletes_pbr }}, CHEP {{ ordem.paletes_chep }}, descartável {{ ordem.paletes_descartaveis }}, quebrados {{ ordem.paletes_quebrados }}
+{% elif ordem.tipo_carga == 'BAT' %}Carga batida (sem paletes)
+{% endif %}
+OCORRÊNCIAS: {% if tem_ocorrencia %}SIM{% else %}NÃO. Carga recebida sem divergência.{% endif %}
+{% for n in notas_ocorrencia %}
+- NF {{ n.nota.numero }} ({{ n.nota.destinatario }}): {{ n.motivo|lower }} de {{ n.caixas }} caixa(s){% for i in n.itens %}
+    {{ i }}{% endfor %}{% endfor %}{% for l in linhas %}{% if not l.nota %}
+- Sobra: {{ l.quant }} volume(s) com o código {{ l.codigo }}, que não pertence(m) às notas da carga{% endif %}{% endfor %}
+
+Ordem {{ ordem.codigo }} - ciclo {{ ordem.ciclo.codigo }}.
+Em caso de dúvida, responda este e-mail.
+
+CDLog Logística
+{% endautoescape %}

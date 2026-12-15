@@ -79,3 +79,12 @@ textarea.in{height:auto;min-height:80px;padding:8px 10px}
 .duas{display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:start}
 @media (max-width:900px){.app{display:block}.lado{width:auto;height:auto;position:static;flex-direction:row;flex-wrap:wrap}.usuario{margin:0}.conteudo{padding:18px}.duas{grid-template-columns:1fr}}
 @media print{.lado,.nao-imprimir{display:none!important}.conteudo{padding:0}body{background:#fff}.card{border:0}}
+/* Controle de recebimento */
+.ctl-acoes{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.ctl-acoes .acoes{display:flex;gap:8px}
+.ctl h3{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#1F3A5F;margin:18px 0 10px;border-bottom:1px solid #E2E5EA;padding-bottom:4px}
+.ctl h3:first-of-type{margin-top:0}
+.in.auto{background:#F1F3F6;color:#4D5664}
+.checks{display:flex;gap:20px;flex-wrap:wrap;font-size:13px}
+.checks label{display:flex;gap:6px;align-items:center}
+.aviso{background:#FFF6E0;border:1px solid #F0D58A;border-radius:8px;padding:10px 14px;margin:0 0 16px;font-size:13px}

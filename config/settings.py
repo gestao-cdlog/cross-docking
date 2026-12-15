@@ -9,6 +9,24 @@ import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+
+def _carregar_env(caminho):
+    """Lê o arquivo .env da pasta do sistema (para rodar no Mac sem Docker). O que já está no ambiente vale mais."""
+    if not caminho.exists():
+        return
+    for linha in caminho.read_text(encoding="utf-8").splitlines():
+        linha = linha.strip()
+        if not linha or linha.startswith("#") or "=" not in linha:
+            continue
+        nome, valor = linha.split("=", 1)
+        valor = valor.strip()
+        if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
+            valor = valor[1:-1]
+        os.environ.setdefault(nome.strip(), valor)
+
+
+_carregar_env(BASE_DIR / ".env")
+
 SECRET_KEY = os.environ.get("SECRET_KEY", "dev-inseguro-troque-em-producao")
 DEBUG = os.environ.get("DEBUG", "1") == "1"
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "*").split(",") if h.strip()]
@@ -94,3 +112,30 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+
+# E-mail (Controle de Recebimento para o cliente). Sem EMAIL_HOST, o e-mail só aparece no log.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "0") == "1"
+EMAIL_TIMEOUT = 30
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST
+    else "django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "crossdocking@cdlog.com.br")
+EMAIL_RESPONDER_PARA = os.environ.get("EMAIL_RESPONDER_PARA", "")
+
+# SSW: WebAPI de Recepção de Ocorrências (veja operacao/ssw_api.py)
+SSW_URL = os.environ.get("SSW_URL", "https://ssw.inf.br").rstrip("/")
+# mesmo cadastro (e mesmos nomes de variável) do bot de Ocorrências do sistema Gestão CDLog
+SSW_API_DOMINIO = os.environ.get("SSW_API_DOMINIO", "CDL")
+SSW_API_USUARIO = os.environ.get("SSW_API_USUARIO", "")
+SSW_API_SENHA = os.environ.get("SSW_API_SENHA", "")
+SSW_API_CNPJ = os.environ.get("SSW_API_CNPJ", "28612105000110")
+SSW_UNIDADE = os.environ.get("SSW_UNIDADE", "")
+# códigos de ocorrência usados pela CDLog no SSW (confirmados pelo Claudinei em 15/12/2026)
+SSW_CODIGO_FALTA = int(os.environ.get("SSW_CODIGO_FALTA", "41"))
+SSW_CODIGO_AVARIA = int(os.environ.get("SSW_CODIGO_AVARIA", "53"))

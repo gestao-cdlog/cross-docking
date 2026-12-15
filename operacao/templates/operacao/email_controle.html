@@ -1,0 +1,24 @@
+{% load humanize %}<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#17202B;max-width:640px">
+<p>Prezados,</p>
+<p>Segue em anexo o <b>Controle de Recebimento</b> da carga <b>{{ cliente.razao_social }}</b> recebida na CDLog Logística ({{ ordem.filial }}).</p>
+<table cellpadding="4" style="border-collapse:collapse;font-size:13px">
+<tr><td style="color:#5B6573">Chegada</td><td>{{ ordem.chegada|date:"d/m/Y H:i" }}</td></tr>
+<tr><td style="color:#5B6573">Descarga</td><td>{{ descarga|default:"—" }}</td></tr>
+<tr><td style="color:#5B6573">Placa / motorista</td><td>{{ ordem.placa }}{% if ordem.placa_carreta %} / {{ ordem.placa_carreta }}{% endif %} · {{ ordem.motorista }}</td></tr>
+<tr><td style="color:#5B6573">NF-e / volumes</td><td>{{ qtd_notas }} NF-e · {{ volumes }} volumes · {{ peso|floatformat:3 }} kg · R$ {{ valor|floatformat:2|intcomma }}</td></tr>
+{% if ordem.lacre %}<tr><td style="color:#5B6573">Lacre</td><td>{{ ordem.lacre }}</td></tr>{% endif %}
+{% if ordem.tipo_carga == 'PAL' %}<tr><td style="color:#5B6573">Paletes</td><td>{{ ordem.total_paletes }} (PBR {{ ordem.paletes_pbr }} · CHEP {{ ordem.paletes_chep }} · descartável {{ ordem.paletes_descartaveis }} · quebrados {{ ordem.paletes_quebrados }})</td></tr>{% elif ordem.tipo_carga == 'BAT' %}<tr><td style="color:#5B6573">Carga</td><td>Batida (sem paletes)</td></tr>{% endif %}
+</table>
+{% if tem_ocorrencia %}
+<p style="margin-top:18px"><b style="color:#A3231B">OCORRÊNCIAS: SIM</b></p>
+<table cellpadding="6" style="border-collapse:collapse;font-size:13px;border:1px solid #D5DAE1">
+<tr style="background:#F1F3F6"><th align="left">NF</th><th align="left">Destinatário</th><th align="left">Ocorrência</th><th align="right">Caixas</th><th align="left">Produtos</th></tr>
+{% for n in notas_ocorrencia %}<tr style="border-top:1px solid #D5DAE1"><td>{{ n.nota.numero }}</td><td>{{ n.nota.destinatario }}</td><td>{{ n.motivo }}</td><td align="right">{{ n.caixas }}</td><td>{% for i in n.itens %}{{ i }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endfor %}
+{% for l in linhas %}{% if not l.nota %}<tr style="border-top:1px solid #D5DAE1"><td>—</td><td>—</td><td>Sobra</td><td align="right">{{ l.quant }}</td><td>Código {{ l.codigo }} (não pertence às notas da carga)</td></tr>{% endif %}{% endfor %}
+</table>
+{% else %}
+<p style="margin-top:18px"><b style="color:#16653A">OCORRÊNCIAS: NÃO.</b> Carga recebida sem divergência.</p>
+{% endif %}
+<p style="color:#5B6573;font-size:12px;margin-top:18px">Ordem {{ ordem.codigo }} · ciclo {{ ordem.ciclo.codigo }}. Em caso de dúvida, responda este e-mail.</p>
+<p>CDLog Logística</p>
+</div>

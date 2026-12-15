@@ -289,6 +289,7 @@ def bipar_recebimento(ordem, codigo, usuario, lido_em=None):
         vol.status = Volume.RECEBIDO
         vol.recebido_em = _momento(lido_em)
         vol.save(update_fields=["status", "recebido_em"])
+        _marcar_descarga(ordem, vol.recebido_em)
         _registrar_leitura(usuario, Leitura.RECEBIMENTO, Leitura.OK, codigo, lido_em, ordem=ordem, volume=vol)
         destino = destino_staging(vol)
         if destino != STAGING_PENDENCIAS and Endereco.objects.filter(filial=ordem.filial, ativo=True).exists():
@@ -302,6 +303,19 @@ def bipar_recebimento(ordem, codigo, usuario, lido_em=None):
             "volume": vol.codigo,
             **_contagem_ordem(ordem),
         }
+
+
+def _marcar_descarga(ordem, momento):
+    """Tempo de descarga do Controle de Recebimento: primeira e última caixa bipada (hora do coletor)."""
+    mudou = []
+    if ordem.inicio_descarga is None or momento < ordem.inicio_descarga:
+        ordem.inicio_descarga = momento
+        mudou.append("inicio_descarga")
+    if ordem.fim_descarga is None or momento > ordem.fim_descarga:
+        ordem.fim_descarga = momento
+        mudou.append("fim_descarga")
+    if mudou:
+        ordem.save(update_fields=mudou)
 
 
 def registrar_avaria(ordem, codigo, usuario, foto=None, observacao=""):
@@ -386,7 +400,18 @@ def finalizar_recebimento(ordem, usuario):
         else:
             _concluir_ordem(ordem)
         ordem.save()
-    return {"faltas": len(faltas), "sobras": len(sobras), "lidos": _contagem_ordem(ordem)["lidos"], "status": ordem.get_status_display()}
+    return {"faltas": len(faltas), "sobras": len(sobras), "lidos": _contagem_ordem(ordem)["lidos"], "status": ordem.get_status_display(),
+            "descarga": texto_descarga(ordem)}
+
+
+def texto_descarga(ordem):
+    """Ex.: '14:02 às 14:47 (45 min)'."""
+    if not ordem.inicio_descarga or not ordem.fim_descarga:
+        return ""
+    ini, fim = timezone.localtime(ordem.inicio_descarga), timezone.localtime(ordem.fim_descarga)
+    minutos = int((fim - ini).total_seconds() // 60)
+    duracao = f"{minutos // 60}h{minutos % 60:02d}" if minutos >= 60 else f"{minutos} min"
+    return f"{ini:%H:%M} às {fim:%H:%M} ({duracao})"
 
 
 def _concluir_ordem(ordem):

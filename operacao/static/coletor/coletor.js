@@ -231,7 +231,8 @@
     const r = await chamar("POST", `/api/ordens/${estado.alvo.id}/finalizar/`, {});
     if (!r.dados) { mostrar($("feedback"), { cor: "vermelho", titulo: "Erro", linha1: r.erro || "Sem rede" }); return; }
     telaFim(`${estado.alvo.codigo} · resumo da conferência`, r.dados.lidos, r.dados.faltas, r.dados.sobras,
-      r.dados.faltas || r.dados.sobras ? `Ordem ficou ${r.dados.status}. O supervisor trata as diferenças no web.` : "Conferência concluída sem diferença.");
+      (r.dados.descarga ? `Descarga: ${r.dados.descarga}. ` : "") +
+      (r.dados.faltas || r.dados.sobras ? `Ordem ficou ${r.dados.status}. O supervisor trata as diferenças no web.` : "Conferência concluída sem diferença."));
   });
 
   function telaFim(titulo, lidos, faltas, sobras, msg) {

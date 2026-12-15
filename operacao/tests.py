@@ -1,13 +1,15 @@
 from unittest import mock
 from datetime import datetime, time, timedelta
 
-from django.test import TestCase
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from . import servicos
+from . import controle, paletes, servicos
 from .amostras import xml_nfe
 from .models import (
-    Carga, Divergencia, Doca, Equipe, Filial, Leitura, Motorista, NotaFiscal,
+    Carga, Divergencia, Doca, Equipe, Filial, Leitura, Motorista, NotaFiscal, OcorrenciaSSW, MovimentoPalete,
     OrdemRecebimento, Rota, Usuario, Veiculo, Volume,
 )
 from .nfe import ler_nfe
@@ -382,3 +384,174 @@ class TelasTest(Base):
         self.assertEqual(r["staging"], "STG-R01")
         r = self.client.get("/api/consulta/", {"codigo": vols[0]["codigo"]}).json()
         self.assertEqual(r["status"], "Recebido")
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", DEFAULT_FROM_EMAIL="cd@cdlog.com.br",
+                   SSW_API_DOMINIO="CDL", SSW_API_USUARIO="api", SSW_API_SENHA="x", SSW_API_CNPJ="28612105000110", SSW_UNIDADE="BIG")
+class ControleRecebimentoTest(Base):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        ciclo = self.importar((10, 3, "Florianópolis"), (11, 2, "São José"), (12, 1, "Florianópolis")).ciclos[0]
+        self.ordem = servicos.registrar_chegada(ciclo, "AAA1111", "Carlos", self.doca, self.sup)
+        v10 = list(NotaFiscal.objects.get(numero="10").volumes.all())
+        v11 = list(NotaFiscal.objects.get(numero="11").volumes.all())
+        v12 = list(NotaFiscal.objects.get(numero="12").volumes.all())
+        inicio = timezone.now() - timedelta(minutes=50)
+        # NF 10: 1 de 3 caixas falta; NF 11: 1 caixa avariada; NF 12 ok
+        servicos.bipar_recebimento(self.ordem, v10[0].codigo, self.op, lido_em=inicio)
+        servicos.bipar_recebimento(self.ordem, v10[1].codigo, self.op, lido_em=inicio + timedelta(minutes=10))
+        servicos.registrar_avaria(self.ordem, v11[0].codigo, self.op, observacao="caixa molhada")
+        servicos.bipar_recebimento(self.ordem, v11[1].codigo, self.op, lido_em=inicio + timedelta(minutes=20))
+        servicos.bipar_recebimento(self.ordem, v12[0].codigo, self.op, lido_em=inicio + timedelta(minutes=45))
+        servicos.bipar_recebimento(self.ordem, "CODIGO-ESTRANHO", self.op)
+        self.resultado = servicos.finalizar_recebimento(self.ordem, self.op)
+        self.ordem.refresh_from_db()
+        self.inicio = inicio
+
+    def test_descarga_vem_do_coletor(self):
+        self.assertEqual(self.ordem.inicio_descarga, self.inicio)
+        # a avaria registrada agora é a última caixa bipada
+        self.assertGreaterEqual(self.ordem.fim_descarga, self.inicio + timedelta(minutes=45))
+        self.assertIn("às", self.resultado["descarga"])
+
+    def test_dados_e_notas_com_ocorrencia(self):
+        d = controle.dados_controle(self.ordem)
+        self.assertEqual((d["qtd_notas"], d["volumes"]), (3, 6))
+        self.assertEqual(d["origem"], "Joinville/SC")
+        self.assertEqual(d["transportadora"], "Transportes Rápido Sul")
+        self.assertTrue(d["tem_ocorrencia"])
+        motivos = sorted((l["nota"].numero if l["nota"] else "-", l["motivo"], l["quant"]) for l in d["linhas"])
+        self.assertEqual(motivos, [("-", "Sobra", 1), ("10", "Falta", 1), ("11", "Avaria: caixa molhada", 1)])
+        notas = [(n["nota"].numero, n["tipo"]) for n in d["notas_ocorrencia"]]
+        self.assertEqual(sorted(notas), [("10", Divergencia.FALTA), ("11", Divergencia.AVARIA)])
+        self.assertTrue(controle.pdf_controle(self.ordem).startswith(b"%PDF"))
+
+    def test_falta_liberada_para_nova_bipagem_nao_conta(self):
+        servicos.pedir_nova_bipagem(self.ordem, self.sup)
+        self.ordem.refresh_from_db()
+        tipos = {l["tipo"] for l in controle.linhas_ocorrencia(self.ordem)}
+        self.assertEqual(tipos, {Divergencia.AVARIA})
+
+    def test_email_para_os_emails_do_cliente(self):
+        cliente = self.ordem.ciclo.cliente
+        with self.assertRaises(ErroOperacao):
+            controle.enviar_email(self.ordem, self.sup)
+        cliente.emails_ocorrencia = "logistica@cliente.com.br; sac@cliente.com.br\nlogistica@cliente.com.br"
+        cliente.save()
+        controle.enviar_email(self.ordem, self.sup)
+        self.assertEqual(len(mail.outbox), 1)
+        m = mail.outbox[0]
+        self.assertEqual(m.to, ["logistica@cliente.com.br", "sac@cliente.com.br"])
+        self.assertIn("com ocorrência", m.subject)
+        self.assertIn("NF 10", m.body)
+        self.assertIn("falta de 1 caixa", m.body)
+        self.assertEqual(m.attachments[0][2], "application/pdf")
+        self.ordem.refresh_from_db()
+        self.assertIsNotNone(self.ordem.email_enviado_em)
+
+    def test_envia_ocorrencias_ao_ssw(self):
+        chamadas = []
+
+        def falso_post(url, corpo, cabecalhos=None):
+            chamadas.append((url, corpo, cabecalhos))
+            if url.endswith("generateToken"):
+                return 200, {"sucess": True, "token": "tok123"}
+            return 201, {"codigo": "201", "descricao": "OCORRENCIA PROCESSADA COM SUCESSO", "protocolo": "999"}
+
+        with mock.patch("operacao.ssw_api._post", side_effect=falso_post):
+            r = controle.enviar_ocorrencias_ssw(self.ordem, self.sup)
+        self.assertEqual(r, {"enviadas": 2, "erros": 0})
+        envios = [c for c in chamadas if c[0].endswith("ocorrenciaParceiro")]
+        self.assertEqual(len(envios), 2)
+        self.assertEqual(envios[0][2], {"authorization": "tok123"})
+        codigos = sorted((c[1]["nf"]["numeroNFe"], c[1]["ocorrencia"]["codigo"]) for c in envios)
+        self.assertEqual(codigos, [(10, 41), (11, 53)])
+        corpo = envios[0][1]
+        self.assertEqual(corpo["ocorrencia"]["unidade"], "BIG")
+        self.assertEqual(corpo["cnpjRemetente"], "11222333000181")
+        self.assertEqual(corpo["cte"], {"chaveCTe": ""})
+        self.assertRegex(corpo["ocorrencia"]["dataHoraEvento"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-03:00$")
+        self.assertNotIn("ê", corpo["ocorrencia"]["complemento"])
+        self.assertEqual(OcorrenciaSSW.objects.filter(status=OcorrenciaSSW.ENVIADA, protocolo="999").count(), 2)
+        with self.assertRaises(ErroOperacao):  # nada mais a enviar
+            controle.enviar_ocorrencias_ssw(self.ordem, self.sup)
+
+    def test_erro_do_ssw_fica_registrado(self):
+        def falso_post(url, corpo, cabecalhos=None):
+            if url.endswith("generateToken"):
+                return 200, {"sucess": True, "token": "tok"}
+            return 400, {"codigo": "400", "descricao": "NOTA FISCAL NAO ENCONTRADA"}
+
+        with mock.patch("operacao.ssw_api._post", side_effect=falso_post):
+            r = controle.enviar_ocorrencias_ssw(self.ordem, self.sup)
+        self.assertEqual(r["erros"], 2)
+        oc = OcorrenciaSSW.objects.first()
+        self.assertEqual((oc.status, oc.resposta), (OcorrenciaSSW.ERRO, "NOTA FISCAL NAO ENCONTRADA"))
+
+    def test_tela_do_controle(self):
+        self.client.login(username="sup", password="segredo1")
+        url = f"/recebimentos/{self.ordem.pk}/"
+        resp = self.client.get(url + "?aba=controle")
+        self.assertContains(resp, "Joinville/SC")
+        self.assertContains(resp, "Enviar ocorrências ao SSW")
+        self.assertEqual(self.client.get(url + "?pdf=1")["Content-Type"], "application/pdf")
+        dados = {"acao": "controle", "aba": "controle", "chegada": "2026-12-15T08:10", "inicio_descarga": "2026-12-15T08:30",
+                 "fim_descarga": "2026-12-15T09:15", "saida": "2026-12-15", "motorista": "Carlos", "transportadora": "TRS",
+                 "tipo_veiculo": "Truck", "placa": "aaa-1111", "placa_carreta": "", "transporte": "Dedicado", "cubagem_m3": "32,5",
+                 "lacre": "L1", "paletes_pbr": "10", "paletes_chep": "2", "paletes_descartaveis": "0", "paletes_quebrados": "1",
+                 "tipo_carga": "PAL", "lancado_kpi": "on"}
+        self.assertRedirects(self.client.post(url, dados), url + "?aba=controle")
+        self.ordem.refresh_from_db()
+        self.assertEqual((self.ordem.paletes_pbr, self.ordem.tipo_veiculo, self.ordem.placa, self.ordem.lancado_kpi),
+                         (10, "Truck", "AAA1111", True))
+        self.assertEqual(timezone.localtime(self.ordem.inicio_descarga).strftime("%H:%M"), "08:30")
+        self.assertEqual(self.client.get("/cadastros/clientes/").status_code, 200)
+
+
+class PaletesTest(Base):
+    def setUp(self):
+        super().setUp()
+        ciclo = self.importar((20, 2, "Florianópolis")).ciclos[0]
+        self.ordem = servicos.registrar_chegada(ciclo, "AAA1111", "Carlos", self.doca, self.sup)
+        self.receber_tudo(self.ordem)
+        self.client.login(username="sup", password="segredo1")
+        self.url = f"/recebimentos/{self.ordem.pk}/"
+        self.dados = {"acao": "controle", "aba": "controle", "chegada": "2026-12-15T08:10", "motorista": "Carlos",
+                      "placa": "AAA1111", "paletes_pbr": "0", "paletes_chep": "0", "paletes_descartaveis": "0", "paletes_quebrados": "0"}
+
+    def salvar(self, **extra):
+        self.client.post(self.url, {**self.dados, **extra})
+        self.ordem.refresh_from_db()
+
+    def test_tipo_de_carga_obrigatorio_e_paletes_obrigatorios_se_paletizada(self):
+        self.salvar(transporte="X")
+        self.assertEqual(self.ordem.transporte, "")  # não salvou sem marcar paletizada/batida
+        self.salvar(tipo_carga="PAL")
+        self.assertEqual(self.ordem.tipo_carga, "")  # paletizada sem quantidade não salva
+        self.salvar(tipo_carga="BAT", paletes_pbr="5")
+        self.assertEqual((self.ordem.tipo_carga, self.ordem.paletes_pbr), ("BAT", 0))
+        self.assertFalse(MovimentoPalete.objects.exists())
+
+    def test_recebimento_paletizado_lanca_entrada_e_corrige(self):
+        self.salvar(tipo_carga="PAL", paletes_pbr="10", paletes_chep="2")
+        self.assertTrue(self.ordem.lancado_paletes)
+        por_tipo, por_cliente = paletes.saldos(self.filial)
+        self.assertEqual((por_tipo["PBR"], por_tipo["CHE"]), (10, 2))
+        self.assertEqual(por_cliente[0]["total"], 12)
+        self.salvar(tipo_carga="PAL", paletes_pbr="8")  # corrigiu: refaz a entrada
+        por_tipo, _ = paletes.saldos(self.filial)
+        self.assertEqual((por_tipo["PBR"], por_tipo["CHE"]), (8, 0))
+
+    def test_saida_nao_passa_do_saldo(self):
+        self.salvar(tipo_carga="PAL", paletes_pbr="4")
+        with self.assertRaises(ErroOperacao):
+            paletes.registrar(self.filial, self.sup, MovimentoPalete.SAIDA, "PBR", 5)
+        resp = self.client.post("/paletes/", {"sentido": "SAI", "tipo": "PBR", "quantidade": "3", "cliente": self.ordem.ciclo.cliente.pk,
+                                              "motivo": "Devolução ao cliente", "documento": "VP 123"})
+        self.assertRedirects(resp, "/paletes/")
+        por_tipo, por_cliente = paletes.saldos(self.filial)
+        self.assertEqual(por_tipo["PBR"], 1)
+        self.assertEqual(self.client.get("/paletes/").status_code, 200)
+        self.assertEqual(self.client.get("/paletes/?excel=1").status_code, 200)
+        self.assertTrue(controle.pdf_controle(self.ordem).startswith(b"%PDF"))
