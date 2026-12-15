@@ -39,7 +39,7 @@ Armazenar (guarda a caixa numa posição palete ou no staging da rota) e Carrega
 - **Tempo de descarga:** vem do coletor. Início = primeira caixa bipada, fim = última caixa bipada (hora do coletor, vale também para leitura feita sem rede). O supervisor pode corrigir. O coletor mostra a descarga no resumo ao finalizar.
 - **Ocorrências:** faltas, sobras e avarias da conferência, uma linha por nota e produto (código, produto, quantidade, nota, motivo). Falta liberada para nova bipagem não conta.
 - **E-mail:** botão "Enviar por e-mail" manda o PDF para os e-mails de ocorrência do cliente (Cadastros > Clientes), com o resumo da ocorrência no corpo. O envio fica marcado em "Enviado e-mail".
-- **SSW:** botão "Enviar ocorrências ao SSW" manda uma ocorrência por nota pela WebAPI de Recepção de Ocorrências: falta = 41, avaria = 53 (códigos da CDLog no SSW, ajustáveis no `.env`). Guarda protocolo ou erro de cada nota e reenvia só o que falhou. Usa o mesmo acesso de API do chatbot (`SSW_*` no `.env`); o CNPJ precisa ter os EDI SSW2269 e SSW2173 liberados.
+- **SSW:** botão "Enviar ocorrências ao SSW" manda uma ocorrência por nota pela WebAPI de Recepção de Ocorrências: falta = 41, avaria = 53 (códigos da CDLog no SSW, ajustáveis no `.env`). Guarda protocolo ou erro de cada nota e reenvia só o que falhou. Usa o mesmo cadastro da WebAPI do bot de Ocorrências do sistema Gestão CDLog (`SSW_API_USUARIO`, `SSW_API_SENHA`, `SSW_API_DOMINIO`, `SSW_API_CNPJ`).
 
 **Regras principais**
 - Cada bipagem grava volume, usuário, equipe, local, data e hora. Nada é apagado.
@@ -68,7 +68,7 @@ Testes automáticos: `python manage.py test operacao`.
 ## Colocar em produção
 
 1. Servidor Linux com Docker (uma VPS pequena de 2 GB de RAM basta para começar).
-2. `cp .env.example .env` e preencha `SECRET_KEY`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` e as senhas, o SMTP do e-mail (`EMAIL_*`) e o acesso à API do SSW (`SSW_*`). Sem `EMAIL_HOST` o e-mail só sai no log.
+2. `cp .env.example .env` e preencha `SECRET_KEY`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` e as senhas, o SMTP do e-mail (`EMAIL_*`) e o acesso à API do SSW (`SSW_API_*`, os mesmos do sistema Gestão CDLog). Sem `EMAIL_HOST` o e-mail só sai no log.
 3. `docker compose up -d --build`
 4. `docker compose exec web python manage.py configurar_cdlog --filial "CD Log Biguaçu" --docas 8 --login SEU_LOGIN --senha SUA_SENHA`
    (cria a filial, as 4 equipes de turno, as docas e o primeiro supervisor).

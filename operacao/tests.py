@@ -387,7 +387,7 @@ class TelasTest(Base):
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", DEFAULT_FROM_EMAIL="cd@cdlog.com.br",
-                   SSW_DOMINIO="CDL", SSW_USUARIO="api", SSW_SENHA="x", SSW_CNPJ_EDI="11222333000181", SSW_UNIDADE="BIG")
+                   SSW_API_DOMINIO="CDL", SSW_API_USUARIO="api", SSW_API_SENHA="x", SSW_API_CNPJ="28612105000110", SSW_UNIDADE="BIG")
 class ControleRecebimentoTest(Base):
     def setUp(self):
         super().setUp()
@@ -467,7 +467,12 @@ class ControleRecebimentoTest(Base):
         self.assertEqual(envios[0][2], {"authorization": "tok123"})
         codigos = sorted((c[1]["nf"]["numeroNFe"], c[1]["ocorrencia"]["codigo"]) for c in envios)
         self.assertEqual(codigos, [(10, 41), (11, 53)])
-        self.assertEqual(envios[0][1]["ocorrencia"]["unidade"], "BIG")
+        corpo = envios[0][1]
+        self.assertEqual(corpo["ocorrencia"]["unidade"], "BIG")
+        self.assertEqual(corpo["cnpjRemetente"], "11222333000181")
+        self.assertEqual(corpo["cte"], {"chaveCTe": ""})
+        self.assertRegex(corpo["ocorrencia"]["dataHoraEvento"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-03:00$")
+        self.assertNotIn("ê", corpo["ocorrencia"]["complemento"])
         self.assertEqual(OcorrenciaSSW.objects.filter(status=OcorrenciaSSW.ENVIADA, protocolo="999").count(), 2)
         with self.assertRaises(ErroOperacao):  # nada mais a enviar
             controle.enviar_ocorrencias_ssw(self.ordem, self.sup)
