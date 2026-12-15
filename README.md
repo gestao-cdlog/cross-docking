@@ -65,6 +65,25 @@ O coletor fica em http://localhost:8000/coletor/ (no celular, use o IP do comput
 
 Testes automáticos: `python manage.py test operacao`.
 
+### E-mail e SSW no Mac
+
+Crie um arquivo chamado `.env` na pasta do sistema (a mesma do `manage.py`) com as linhas abaixo e reinicie o `runserver`. Esse arquivo não vai para o GitHub.
+
+```
+EMAIL_HOST=smtp.umbler.com
+EMAIL_PORT=587
+EMAIL_HOST_USER=seu-email@cdlog.log.br
+EMAIL_HOST_PASSWORD=senha-do-email
+DEFAULT_FROM_EMAIL=CDLog Logística <seu-email@cdlog.log.br>
+
+SSW_API_DOMINIO=CDL
+SSW_API_CNPJ=28612105000110
+SSW_API_USUARIO=usuario-da-api-do-bot-de-ocorrencias
+SSW_API_SENHA=senha-da-api-do-bot-de-ocorrencias
+```
+
+Usuário e senha do SSW são os mesmos do bot de Ocorrências do sistema Gestão CDLog. Sem as linhas de e-mail, o e-mail não sai: aparece só no Terminal.
+
 ## Colocar em produção
 
 1. Servidor Linux com Docker (uma VPS pequena de 2 GB de RAM basta para começar).
