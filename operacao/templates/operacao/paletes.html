@@ -1,0 +1,30 @@
+{% extends "operacao/base.html" %}
+{% block titulo %}Paletes{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Estoque de paletes</h1><p class="sub">A entrada vem sozinha do Controle de Recebimento das cargas paletizadas. Aqui você registra as saídas e os ajustes.</p></div></div>
+<div class="kpis">
+  {% for nome, saldo in por_tipo %}<div class="kpi"><span>{{ nome }}</span><b>{{ saldo }}</b><small>em estoque</small></div>{% endfor %}
+  <div class="kpi"><span>Total</span><b>{{ total }}</b><small>no período: +{{ periodo.entradas|default:0 }} / −{{ periodo.saidas|default:0 }}</small></div>
+</div>
+<div class="duas">
+<div>
+<div class="card sem"><div style="padding:18px 18px 6px"><h2>Saldo por cliente</h2></div><div class="box"><table class="t"><thead><tr><th>Cliente</th>{% for t in tipos %}<th class="n">{{ t }}</th>{% endfor %}<th class="n">Total</th></tr></thead><tbody>
+{% for c in por_cliente %}<tr><td>{{ c.cliente }}</td>{% for v in c.lista %}<td class="n">{{ v }}</td>{% endfor %}<td class="n"><b>{{ c.total }}</b></td></tr>{% empty %}<tr><td colspan="{{ tipos|length|add:2 }}" class="vazio">Nenhum palete em estoque.</td></tr>{% endfor %}
+</tbody></table></div></div>
+<div class="card sem"><div style="padding:18px 18px 0"><h2>Movimentos</h2>
+<form class="filtros"><label class="lb">De<input class="in" type="date" name="de" value="{{ de|date:'Y-m-d' }}"></label><label class="lb">Até<input class="in" type="date" name="ate" value="{{ ate|date:'Y-m-d' }}"></label>
+<label class="lb">Cliente<select class="in" name="cliente"><option value="">Todos</option>{% for c in clientes %}<option value="{{ c.pk }}" {% if c.pk|stringformat:"s" == cliente %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+<button class="btn">Filtrar</button><button class="btn" name="excel" value="1">Exportar Excel</button></form></div>
+<div class="box"><table class="t"><thead><tr><th>Data</th><th>Movimento</th><th>Palete</th><th class="n">Qtd.</th><th>Cliente</th><th>Motivo</th><th>Documento</th><th>Por</th></tr></thead><tbody>
+{% for m in movs %}<tr><td>{{ m.data|date:"d/m/Y H:i" }}</td><td>{% if m.sentido == 'ENT' %}<span class="chip verde">Entrada</span>{% else %}<span class="chip amarelo">Saída</span>{% endif %}</td><td>{{ m.get_tipo_display }}</td><td class="n">{{ m.sinal }}</td><td>{{ m.cliente|default:"—" }}</td>
+<td>{% if m.ordem %}<a href="{% url 'ordem' m.ordem.pk %}?aba=controle">{{ m.motivo }}</a>{% else %}{{ m.motivo }}{% endif %}</td><td>{{ m.documento }}</td><td>{{ m.usuario }}</td></tr>
+{% empty %}<tr><td colspan="8" class="vazio">Nenhum movimento no período.</td></tr>{% endfor %}
+</tbody></table></div></div>
+</div>
+<form class="card form-cad" method="post">{% csrf_token %}<h2>Registrar movimento</h2>
+<p class="muted" style="margin-top:-6px;font-size:13px">Saída: devolução ao cliente, troca com a transportadora, uso na expedição ou descarte. Entrada manual só para ajuste ou compra.</p>
+{{ form.as_p }}
+<datalist id="motivos">{% for m in motivos %}<option value="{{ m }}">{% endfor %}</datalist>
+<button class="btn p" style="width:100%">Registrar</button></form>
+</div>
+{% endblock %}

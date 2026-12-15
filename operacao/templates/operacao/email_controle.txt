@@ -7,6 +7,8 @@ Descarga: {{ descarga|default:"-" }}
 Placa: {{ ordem.placa }}{% if ordem.placa_carreta %} / {{ ordem.placa_carreta }}{% endif %} - Motorista: {{ ordem.motorista }}
 NF-e: {{ qtd_notas }} - Volumes: {{ volumes }} - Peso: {{ peso|floatformat:3 }} kg - Valor: R$ {{ valor|floatformat:2|intcomma }}
 {% if ordem.lacre %}Lacre: {{ ordem.lacre }}
+{% endif %}{% if ordem.tipo_carga == 'PAL' %}Carga paletizada: {{ ordem.total_paletes }} palete(s) - PBR {{ ordem.paletes_pbr }}, CHEP {{ ordem.paletes_chep }}, descartável {{ ordem.paletes_descartaveis }}, quebrados {{ ordem.paletes_quebrados }}
+{% elif ordem.tipo_carga == 'BAT' %}Carga batida (sem paletes)
 {% endif %}
 OCORRÊNCIAS: {% if tem_ocorrencia %}SIM{% else %}NÃO. Carga recebida sem divergência.{% endif %}
 {% for n in notas_ocorrencia %}

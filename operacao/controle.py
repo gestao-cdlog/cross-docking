@@ -174,8 +174,10 @@ def pdf_controle(ordem):
         linha(C("Peso", f"{_fmt(d['peso'], 3)} kg"), C("Valor da carga", f"R$ {_fmt(d['valor'])}")),
         linha(C("Transporte", o.transporte), C("Cubagem", cub)),
         linha(C("Volumes", d["volumes"]), C("Quant. NF-e", d["qtd_notas"]), C("Lacre", o.lacre)),
-        linha(P(f"<b>Total de paletes:</b> ({o.paletes_pbr or '&nbsp;&nbsp;'}) PBR &nbsp; ({o.paletes_chep or '&nbsp;&nbsp;'}) CHEP &nbsp; "
-                f"({o.paletes_descartaveis or '&nbsp;&nbsp;'}) DESCARTÁVEL &nbsp; ({o.paletes_quebrados or '&nbsp;&nbsp;'}) QUEBRADOS")),
+        linha(P(f"<b>Carga:</b> ({marca(o.tipo_carga == 'PAL')}) PALETIZADA &nbsp; ({marca(o.tipo_carga == 'BAT')}) BATIDA"),
+              P(f"<b>Total de paletes:</b> ({o.paletes_pbr or '&nbsp;&nbsp;'}) PBR &nbsp; ({o.paletes_chep or '&nbsp;&nbsp;'}) CHEP &nbsp; "
+                f"({o.paletes_descartaveis or '&nbsp;&nbsp;'}) DESCARTÁVEL &nbsp; ({o.paletes_quebrados or '&nbsp;&nbsp;'}) QUEBRADOS"),
+              larguras=[largura * 0.32, largura * 0.68]),
         faixa(f"OCORRÊNCIAS / DIVERGÊNCIAS &nbsp;&nbsp; ({marca(d['tem_ocorrencia'])}) SIM &nbsp; ({marca(not d['tem_ocorrencia'])}) NÃO"),
     ]
     cab = [P(t, neg) for t in ("CÓDIGO", "PRODUTO", "QUANT", "NOTA", "MOTIVO")]

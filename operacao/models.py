@@ -290,12 +290,15 @@ class OrdemRecebimento(models.Model):
     transportadora = models.CharField("transportadora", max_length=150, blank=True)
     transporte = models.CharField("transporte", max_length=40, blank=True, help_text="Ex.: dedicado, fracionado")
     cubagem_m3 = models.DecimalField("cubagem (m³)", max_digits=9, decimal_places=3, null=True, blank=True)
+    PALETIZADA = "PAL"
+    BATIDA = "BAT"
+    TIPOS_CARGA = [(PALETIZADA, "Paletizada"), (BATIDA, "Batida")]
+    tipo_carga = models.CharField("carga", max_length=3, choices=TIPOS_CARGA, blank=True)
     paletes_pbr = models.PositiveIntegerField("paletes PBR", default=0)
     paletes_chep = models.PositiveIntegerField("paletes CHEP", default=0)
     paletes_descartaveis = models.PositiveIntegerField("paletes descartáveis", default=0)
     paletes_quebrados = models.PositiveIntegerField("paletes quebrados", default=0)
     lancado_kpi = models.BooleanField("lançado no KPI", default=False)
-    lancado_paletes = models.BooleanField("lançado no controle de paletes", default=False)
     email_enviado_em = models.DateTimeField("e-mail enviado em", null=True, blank=True)
     email_enviado_para = models.CharField("e-mail enviado para", max_length=500, blank=True)
 
@@ -309,6 +312,15 @@ class OrdemRecebimento(models.Model):
 
     def volumes(self):
         return Volume.objects.filter(nota__ciclo=self.ciclo)
+
+    @property
+    def total_paletes(self):
+        return self.paletes_pbr + self.paletes_chep + self.paletes_descartaveis + self.paletes_quebrados
+
+    @property
+    def lancado_paletes(self):
+        """O Controle de Paletes é lançado sozinho: a entrada no estoque de paletes sai do recebimento."""
+        return self.movimentos_palete.exists()
 
 
 class Carga(models.Model):
@@ -493,6 +505,41 @@ class Divergencia(models.Model):
     class Meta:
         verbose_name = "divergência"
         ordering = ["-criada_em"]
+
+
+class MovimentoPalete(models.Model):
+    """Estoque de paletes: cada entrada ou saída. O recebimento paletizado lança a entrada sozinho."""
+
+    ENTRADA = "ENT"
+    SAIDA = "SAI"
+    SENTIDOS = [(ENTRADA, "Entrada"), (SAIDA, "Saída")]
+    PBR = "PBR"
+    CHEP = "CHE"
+    DESCARTAVEL = "DES"
+    QUEBRADO = "QUE"
+    TIPOS = [(PBR, "PBR"), (CHEP, "CHEP"), (DESCARTAVEL, "Descartável"), (QUEBRADO, "Quebrado")]
+    # campo do Controle de Recebimento de cada tipo
+    CAMPO_ORDEM = {PBR: "paletes_pbr", CHEP: "paletes_chep", DESCARTAVEL: "paletes_descartaveis", QUEBRADO: "paletes_quebrados"}
+
+    filial = models.ForeignKey(Filial, on_delete=models.PROTECT, related_name="movimentos_palete")
+    sentido = models.CharField(max_length=3, choices=SENTIDOS)
+    tipo = models.CharField(max_length=3, choices=TIPOS)
+    quantidade = models.PositiveIntegerField()
+    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, null=True, blank=True, related_name="movimentos_palete")
+    ordem = models.ForeignKey(OrdemRecebimento, on_delete=models.PROTECT, null=True, blank=True, related_name="movimentos_palete")
+    motivo = models.CharField(max_length=120, blank=True)
+    documento = models.CharField("documento", max_length=60, blank=True, help_text="Ex.: vale-palete, NF de devolução, placa")
+    data = models.DateTimeField(default=timezone.now)
+    usuario = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        verbose_name = "movimento de palete"
+        verbose_name_plural = "movimentos de palete"
+        ordering = ["-data", "-id"]
+
+    @property
+    def sinal(self):
+        return self.quantidade if self.sentido == self.ENTRADA else -self.quantidade
 
 
 class OcorrenciaSSW(models.Model):

@@ -6,10 +6,10 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from . import controle, servicos
+from . import controle, paletes, servicos
 from .amostras import xml_nfe
 from .models import (
-    Carga, Divergencia, Doca, Equipe, Filial, Leitura, Motorista, NotaFiscal, OcorrenciaSSW,
+    Carga, Divergencia, Doca, Equipe, Filial, Leitura, Motorista, NotaFiscal, OcorrenciaSSW, MovimentoPalete,
     OrdemRecebimento, Rota, Usuario, Veiculo, Volume,
 )
 from .nfe import ler_nfe
@@ -500,10 +500,58 @@ class ControleRecebimentoTest(Base):
                  "fim_descarga": "2026-12-15T09:15", "saida": "2026-12-15", "motorista": "Carlos", "transportadora": "TRS",
                  "tipo_veiculo": "Truck", "placa": "aaa-1111", "placa_carreta": "", "transporte": "Dedicado", "cubagem_m3": "32,5",
                  "lacre": "L1", "paletes_pbr": "10", "paletes_chep": "2", "paletes_descartaveis": "0", "paletes_quebrados": "1",
-                 "lancado_kpi": "on"}
+                 "tipo_carga": "PAL", "lancado_kpi": "on"}
         self.assertRedirects(self.client.post(url, dados), url + "?aba=controle")
         self.ordem.refresh_from_db()
         self.assertEqual((self.ordem.paletes_pbr, self.ordem.tipo_veiculo, self.ordem.placa, self.ordem.lancado_kpi),
                          (10, "Truck", "AAA1111", True))
         self.assertEqual(timezone.localtime(self.ordem.inicio_descarga).strftime("%H:%M"), "08:30")
         self.assertEqual(self.client.get("/cadastros/clientes/").status_code, 200)
+
+
+class PaletesTest(Base):
+    def setUp(self):
+        super().setUp()
+        ciclo = self.importar((20, 2, "Florianópolis")).ciclos[0]
+        self.ordem = servicos.registrar_chegada(ciclo, "AAA1111", "Carlos", self.doca, self.sup)
+        self.receber_tudo(self.ordem)
+        self.client.login(username="sup", password="segredo1")
+        self.url = f"/recebimentos/{self.ordem.pk}/"
+        self.dados = {"acao": "controle", "aba": "controle", "chegada": "2026-12-15T08:10", "motorista": "Carlos",
+                      "placa": "AAA1111", "paletes_pbr": "0", "paletes_chep": "0", "paletes_descartaveis": "0", "paletes_quebrados": "0"}
+
+    def salvar(self, **extra):
+        self.client.post(self.url, {**self.dados, **extra})
+        self.ordem.refresh_from_db()
+
+    def test_tipo_de_carga_obrigatorio_e_paletes_obrigatorios_se_paletizada(self):
+        self.salvar(transporte="X")
+        self.assertEqual(self.ordem.transporte, "")  # não salvou sem marcar paletizada/batida
+        self.salvar(tipo_carga="PAL")
+        self.assertEqual(self.ordem.tipo_carga, "")  # paletizada sem quantidade não salva
+        self.salvar(tipo_carga="BAT", paletes_pbr="5")
+        self.assertEqual((self.ordem.tipo_carga, self.ordem.paletes_pbr), ("BAT", 0))
+        self.assertFalse(MovimentoPalete.objects.exists())
+
+    def test_recebimento_paletizado_lanca_entrada_e_corrige(self):
+        self.salvar(tipo_carga="PAL", paletes_pbr="10", paletes_chep="2")
+        self.assertTrue(self.ordem.lancado_paletes)
+        por_tipo, por_cliente = paletes.saldos(self.filial)
+        self.assertEqual((por_tipo["PBR"], por_tipo["CHE"]), (10, 2))
+        self.assertEqual(por_cliente[0]["total"], 12)
+        self.salvar(tipo_carga="PAL", paletes_pbr="8")  # corrigiu: refaz a entrada
+        por_tipo, _ = paletes.saldos(self.filial)
+        self.assertEqual((por_tipo["PBR"], por_tipo["CHE"]), (8, 0))
+
+    def test_saida_nao_passa_do_saldo(self):
+        self.salvar(tipo_carga="PAL", paletes_pbr="4")
+        with self.assertRaises(ErroOperacao):
+            paletes.registrar(self.filial, self.sup, MovimentoPalete.SAIDA, "PBR", 5)
+        resp = self.client.post("/paletes/", {"sentido": "SAI", "tipo": "PBR", "quantidade": "3", "cliente": self.ordem.ciclo.cliente.pk,
+                                              "motivo": "Devolução ao cliente", "documento": "VP 123"})
+        self.assertRedirects(resp, "/paletes/")
+        por_tipo, por_cliente = paletes.saldos(self.filial)
+        self.assertEqual(por_tipo["PBR"], 1)
+        self.assertEqual(self.client.get("/paletes/").status_code, 200)
+        self.assertEqual(self.client.get("/paletes/?excel=1").status_code, 200)
+        self.assertTrue(controle.pdf_controle(self.ordem).startswith(b"%PDF"))

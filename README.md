@@ -41,6 +41,11 @@ Armazenar (guarda a caixa numa posição palete ou no staging da rota) e Carrega
 - **E-mail:** botão "Enviar por e-mail" manda o PDF para os e-mails de ocorrência do cliente (Cadastros > Clientes), com o resumo da ocorrência no corpo. O envio fica marcado em "Enviado e-mail".
 - **SSW:** botão "Enviar ocorrências ao SSW" manda uma ocorrência por nota pela WebAPI de Recepção de Ocorrências: falta = 41, avaria = 53 (códigos da CDLog no SSW, ajustáveis no `.env`). Guarda protocolo ou erro de cada nota e reenvia só o que falhou. Usa o mesmo cadastro da WebAPI do bot de Ocorrências do sistema Gestão CDLog (`SSW_API_USUARIO`, `SSW_API_SENHA`, `SSW_API_DOMINIO`, `SSW_API_CNPJ`).
 
+**Estoque de paletes**
+- No Controle de Recebimento o supervisor marca se a carga é **paletizada** ou **batida** (obrigatório). Paletizada abre as quantidades (PBR, CHEP, descartável, quebrados) e exige ao menos um palete.
+- Ao salvar, os paletes entram sozinhos no estoque (menu **Paletes**), no nome do cliente; corrigir o controle refaz a entrada.
+- Na tela Paletes: saldo por tipo e por cliente, saídas (devolução ao cliente, troca com a transportadora, uso na expedição, descarte) e ajustes, com Excel. Saída maior que o saldo é bloqueada.
+
 **Regras principais**
 - Cada bipagem grava volume, usuário, equipe, local, data e hora. Nada é apagado.
 - **O operador bipa o código de barras da caixa, que vem no XML da nota** (`cEAN` do item, EAN-13; `cEANTrib` e `cProd` também são aceitos). Na importação, cada unidade inteira de `qCom` (uCom CX ou FD) vira uma caixa, e cada leitura conta a próxima caixa com aquele código. Se várias notas da ordem têm o mesmo produto, a leitura vai para a próxima nota que ainda tem caixa pendente. No staging, a caixa vai para a nota da rota daquele staging.

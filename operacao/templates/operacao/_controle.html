@@ -44,18 +44,31 @@
     <label class="lb">Quant. NF-e<input class="in auto" value="{{ c.qtd_notas }}" readonly></label>
   </div>
 
-  <h3>Total de paletes</h3>
-  <div class="grade">
-    <label class="lb">PBR{{ form.paletes_pbr }}</label>
-    <label class="lb">CHEP{{ form.paletes_chep }}</label>
-    <label class="lb">Descartável{{ form.paletes_descartaveis }}</label>
-    <label class="lb">Quebrados{{ form.paletes_quebrados }}</label>
+  <h3>Paletes</h3>
+  <div class="checks" id="tipo-carga">{% for r in form.tipo_carga %}<label>{{ r.tag }} Carga {{ r.choice_label|lower }}</label>{% endfor %}</div>
+  <div id="qtd-paletes" {% if ordem.tipo_carga != 'PAL' %}hidden{% endif %}>
+    <p class="muted" style="font-size:12px;margin:10px 0">Carga paletizada: informe os paletes recebidos (obrigatório). Ao salvar, eles entram no <a href="{% url 'paletes' %}">estoque de paletes</a>.</p>
+    <div class="grade">
+      <label class="lb">PBR{{ form.paletes_pbr }}</label>
+      <label class="lb">CHEP{{ form.paletes_chep }}</label>
+      <label class="lb">Descartável{{ form.paletes_descartaveis }}</label>
+      <label class="lb">Quebrados{{ form.paletes_quebrados }}</label>
+    </div>
   </div>
+  <script>
+    (function () {
+      const caixa = document.getElementById("qtd-paletes");
+      document.querySelectorAll("#tipo-carga input").forEach((r) => r.addEventListener("change", () => {
+        caixa.hidden = r.value !== "PAL" || !r.checked;
+        caixa.querySelectorAll("input").forEach((i) => { i.required = !caixa.hidden; });
+      }));
+    })();
+  </script>
 
   <h3>Lançamentos</h3>
   <div class="checks">
     <label>{{ form.lancado_kpi }} KPI</label>
-    <label>{{ form.lancado_paletes }} Controle de paletes</label>
+    <label><input type="checkbox" disabled {% if ordem.lancado_paletes %}checked{% endif %}> Controle de paletes (lança sozinho)</label>
     <label><input type="checkbox" disabled {% if ordem.email_enviado_em %}checked{% endif %}> Enviado e-mail (marca sozinho)</label>
   </div>
   <p class="muted" style="font-size:12px">Conferente: {{ c.conferente|default:"—" }}</p>
