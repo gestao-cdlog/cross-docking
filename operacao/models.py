@@ -7,6 +7,7 @@ Ciclo (lote de NF-e importado) -> OrdemRecebimento (bipagem de entrada)
 Toda bipagem vira uma Leitura, que nunca é apagada. Exceções autorizadas pelo
 supervisor viram um Evento.
 """
+import re
 import unicodedata
 from datetime import timedelta
 
@@ -99,12 +100,20 @@ class Cliente(models.Model):
     cnpj = models.CharField("CNPJ", max_length=14, unique=True)
     razao_social = models.CharField("razão social", max_length=150)
     lead_time_dias = models.PositiveIntegerField("prazo de saída (dias)", default=2)
+    emails_ocorrencia = models.TextField(
+        "e-mails para ocorrência", blank=True,
+        help_text="Quem recebe o Controle de Recebimento e as ocorrências. Um por linha (ou separados por ; ou vírgula).",
+    )
 
     class Meta:
         ordering = ["razao_social"]
 
     def __str__(self):
         return self.razao_social
+
+    def lista_emails(self):
+        partes = re.split(r"[\s;,]+", self.emails_ocorrencia or "")
+        return list(dict.fromkeys(p.strip() for p in partes if "@" in p))
 
 
 class Transportadora(models.Model):
@@ -270,6 +279,25 @@ class OrdemRecebimento(models.Model):
     fim_conferencia = models.DateTimeField(null=True, blank=True)
     concluida_em = models.DateTimeField(null=True, blank=True)
     finalizada_por = models.ForeignKey(Usuario, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+
+    # Controle de Recebimento (documento entregue ao cliente)
+    # descarga: primeira e última caixa bipada no coletor (hora do coletor); o supervisor pode corrigir
+    inicio_descarga = models.DateTimeField("início da descarga", null=True, blank=True)
+    fim_descarga = models.DateTimeField("fim da descarga", null=True, blank=True)
+    saida = models.DateField("data da saída", null=True, blank=True)
+    placa_carreta = models.CharField("placa da carreta", max_length=8, blank=True)
+    tipo_veiculo = models.CharField("veículo", max_length=40, blank=True)
+    transportadora = models.CharField("transportadora", max_length=150, blank=True)
+    transporte = models.CharField("transporte", max_length=40, blank=True, help_text="Ex.: dedicado, fracionado")
+    cubagem_m3 = models.DecimalField("cubagem (m³)", max_digits=9, decimal_places=3, null=True, blank=True)
+    paletes_pbr = models.PositiveIntegerField("paletes PBR", default=0)
+    paletes_chep = models.PositiveIntegerField("paletes CHEP", default=0)
+    paletes_descartaveis = models.PositiveIntegerField("paletes descartáveis", default=0)
+    paletes_quebrados = models.PositiveIntegerField("paletes quebrados", default=0)
+    lancado_kpi = models.BooleanField("lançado no KPI", default=False)
+    lancado_paletes = models.BooleanField("lançado no controle de paletes", default=False)
+    email_enviado_em = models.DateTimeField("e-mail enviado em", null=True, blank=True)
+    email_enviado_para = models.CharField("e-mail enviado para", max_length=500, blank=True)
 
     class Meta:
         verbose_name = "ordem de recebimento"
@@ -465,6 +493,34 @@ class Divergencia(models.Model):
     class Meta:
         verbose_name = "divergência"
         ordering = ["-criada_em"]
+
+
+class OcorrenciaSSW(models.Model):
+    """Ocorrência de falta ou avaria de uma NF-e no recebimento, enviada ao SSW pela WebAPI."""
+
+    PENDENTE = "PEN"
+    ENVIADA = "ENV"
+    ERRO = "ERR"
+    STATUS = [(PENDENTE, "Pendente"), (ENVIADA, "Enviada"), (ERRO, "Erro no envio")]
+
+    ordem = models.ForeignKey(OrdemRecebimento, on_delete=models.PROTECT, related_name="ocorrencias_ssw")
+    nota = models.ForeignKey(NotaFiscal, on_delete=models.PROTECT, related_name="ocorrencias_ssw")
+    tipo = models.CharField(max_length=3, choices=Divergencia.TIPOS)
+    codigo_ssw = models.PositiveSmallIntegerField("código SSW")
+    descricao = models.CharField("descrição", max_length=60)
+    complemento = models.CharField(max_length=500, blank=True)
+    status = models.CharField(max_length=3, choices=STATUS, default=PENDENTE)
+    protocolo = models.CharField(max_length=40, blank=True)
+    resposta = models.CharField(max_length=500, blank=True)
+    criada_em = models.DateTimeField(default=timezone.now)
+    enviada_em = models.DateTimeField(null=True, blank=True)
+    enviada_por = models.ForeignKey(Usuario, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+
+    class Meta:
+        verbose_name = "ocorrência SSW"
+        verbose_name_plural = "ocorrências SSW"
+        ordering = ["nota__numero", "tipo"]
+        unique_together = [("ordem", "nota", "tipo")]
 
 
 class Evento(models.Model):

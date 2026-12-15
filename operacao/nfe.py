@@ -126,3 +126,16 @@ def ler_nfe(conteudo: bytes) -> DadosNFe:
         xml=conteudo.decode("utf-8", errors="replace"),
         itens=itens,
     )
+
+
+def dados_complementares(xml):
+    """Origem (cidade/UF do emitente) e transportadora do XML guardado da nota."""
+    try:
+        raiz = ElementTree.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
+    except (ElementTree.ParseError, AttributeError):
+        return {"origem": "", "transportadora": ""}
+    inf = raiz.find(f".//{NS}infNFe")
+    emit = inf.find(f"{NS}emit") if inf is not None else None
+    cidade, uf = _txt(emit, "enderEmit/xMun"), _txt(emit, "enderEmit/UF")
+    transporta = inf.find(f"{NS}transp/{NS}transporta") if inf is not None else None
+    return {"origem": f"{cidade}/{uf}" if cidade else uf, "transportadora": _txt(transporta, "xNome")}

@@ -34,6 +34,13 @@ Armazenar (guarda a caixa numa posição palete ou no staging da rota) e Carrega
 - Recebimento: o operador bipa a posição e depois as caixas que colocou nela (tela Armazenar). Qualquer caixa pode ir para qualquer posição, menos caixa com avaria.
 - Expedição: o coletor mostra "Onde pegar" com a posição de cada produto da carga, em ordem de endereço, e a web imprime o Mapa de separação da carga. Consulta e Rastrear mostram o que tem em cada posição.
 
+**Controle de Recebimento (documento para o cliente)**
+- Recebimentos > ordem > aba **Controle de recebimento**: o mesmo modelo do papel da CDLog. Vem preenchido com chegada, descarga, cliente, origem (cidade do emitente no XML), transportadora (XML), motorista, placa, peso, valor, volumes, quantidade de NF-e e as ocorrências. O supervisor completa veículo, placa da carreta, transporte, cubagem, lacre, data de saída, paletes (PBR, CHEP, descartável, quebrados) e os lançamentos (KPI, controle de paletes).
+- **Tempo de descarga:** vem do coletor. Início = primeira caixa bipada, fim = última caixa bipada (hora do coletor, vale também para leitura feita sem rede). O supervisor pode corrigir. O coletor mostra a descarga no resumo ao finalizar.
+- **Ocorrências:** faltas, sobras e avarias da conferência, uma linha por nota e produto (código, produto, quantidade, nota, motivo). Falta liberada para nova bipagem não conta.
+- **E-mail:** botão "Enviar por e-mail" manda o PDF para os e-mails de ocorrência do cliente (Cadastros > Clientes), com o resumo da ocorrência no corpo. O envio fica marcado em "Enviado e-mail".
+- **SSW:** botão "Enviar ocorrências ao SSW" manda uma ocorrência por nota pela WebAPI de Recepção de Ocorrências: falta = 50 (FALTA DE MERCADORIA), avaria = 53 (MERCADORIA AVARIADA). Guarda protocolo ou erro de cada nota e reenvia só o que falhou. Pré-requisito: pedir ao SSW os EDI SSW2269 e SSW2173 para o CNPJ de `SSW_CNPJ_EDI` e um usuário de API.
+
 **Regras principais**
 - Cada bipagem grava volume, usuário, equipe, local, data e hora. Nada é apagado.
 - **O operador bipa o código de barras da caixa, que vem no XML da nota** (`cEAN` do item, EAN-13; `cEANTrib` e `cProd` também são aceitos). Na importação, cada unidade inteira de `qCom` (uCom CX ou FD) vira uma caixa, e cada leitura conta a próxima caixa com aquele código. Se várias notas da ordem têm o mesmo produto, a leitura vai para a próxima nota que ainda tem caixa pendente. No staging, a caixa vai para a nota da rota daquele staging.
@@ -61,7 +68,7 @@ Testes automáticos: `python manage.py test operacao`.
 ## Colocar em produção
 
 1. Servidor Linux com Docker (uma VPS pequena de 2 GB de RAM basta para começar).
-2. `cp .env.example .env` e preencha `SECRET_KEY`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` e as senhas.
+2. `cp .env.example .env` e preencha `SECRET_KEY`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` e as senhas, o SMTP do e-mail (`EMAIL_*`) e o acesso à API do SSW (`SSW_*`). Sem `EMAIL_HOST` o e-mail só sai no log.
 3. `docker compose up -d --build`
 4. `docker compose exec web python manage.py configurar_cdlog --filial "CD Log Biguaçu" --docas 8 --login SEU_LOGIN --senha SUA_SENHA`
    (cria a filial, as 4 equipes de turno, as docas e o primeiro supervisor).

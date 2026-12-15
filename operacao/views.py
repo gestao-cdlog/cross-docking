@@ -8,7 +8,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import servicos
+from django import forms
+
+from . import controle, servicos
 from .models import (
     STAGING_PENDENCIAS,
     Carga,
@@ -224,9 +226,31 @@ def ordem_detalhe(request, pk):
             elif acao == "finalizar":
                 r = servicos.finalizar_recebimento(ordem, request.user)
                 messages.success(request, f"Conferência finalizada: {r['faltas']} faltas, {r['sobras']} sobras.")
+            elif acao == "controle":
+                form = ControleForm(request.POST, instance=ordem)
+                if not form.is_valid():
+                    for campo, erros in form.errors.items():
+                        messages.error(request, f"{form.fields[campo].label if campo in form.fields else campo}: {' '.join(erros)}")
+                    return redirect(f"{request.path}?aba=controle")
+                form.save()
+                messages.success(request, "Controle de recebimento salvo.")
+            elif acao == "email":
+                destinos = controle.enviar_email(ordem, request.user)
+                messages.success(request, f"Controle de recebimento enviado para {', '.join(destinos)}.")
+            elif acao == "ssw":
+                r = controle.enviar_ocorrencias_ssw(ordem, request.user)
+                if r["erros"]:
+                    messages.error(request, f"SSW: {r['enviadas']} ocorrência(s) enviada(s) e {r['erros']} com erro. Veja o motivo na tabela.")
+                else:
+                    messages.success(request, f"SSW: {r['enviadas']} ocorrência(s) enviada(s).")
         except ErroOperacao as erro:
             messages.error(request, str(erro))
-        return redirect("ordem", pk=ordem.pk)
+        aba = request.POST.get("aba")
+        return redirect(f"{request.path}?aba={aba}" if aba else request.path)
+    if request.GET.get("pdf"):
+        resposta = HttpResponse(controle.pdf_controle(ordem), content_type="application/pdf")
+        resposta["Content-Disposition"] = f'inline; filename="controle-recebimento-{ordem.codigo}.pdf"'
+        return resposta
     divs = ordem.divergencias.select_related("volume__nota").order_by("tipo", "codigo_lido")
     contexto = {
         "ordem": ordem,
@@ -240,9 +264,45 @@ def ordem_detalhe(request, pk):
         ),
         "aba": request.GET.get("aba", "resumo"),
     }
+    if contexto["aba"] == "controle":
+        contexto.update({"c": controle.dados_controle(ordem), "form": ControleForm(instance=ordem)})
     if request.GET.get("imprimir"):
         return render(request, "operacao/ordem_impressao.html", contexto)
     return render(request, "operacao/ordem.html", contexto)
+
+
+class ControleForm(forms.ModelForm):
+    """Campos do Controle de Recebimento que o supervisor completa ou corrige."""
+
+    class Meta:
+        model = OrdemRecebimento
+        fields = ["chegada", "inicio_descarga", "fim_descarga", "saida", "motorista", "transportadora", "tipo_veiculo",
+                  "placa", "placa_carreta", "transporte", "cubagem_m3", "lacre", "paletes_pbr", "paletes_chep",
+                  "paletes_descartaveis", "paletes_quebrados", "lancado_kpi", "lancado_paletes"]
+        widgets = {
+            "chegada": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+            "inicio_descarga": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+            "fim_descarga": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+            "saida": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nome, campo in self.fields.items():
+            if not isinstance(campo.widget, forms.CheckboxInput):
+                campo.widget.attrs["class"] = "in"
+        self.fields["placa"].label = "Placa"
+        self.fields["cubagem_m3"].localize = True  # aceita 32,5
+        self.fields["cubagem_m3"].widget = forms.TextInput(attrs={"class": "in", "inputmode": "decimal"})
+        self.fields["cubagem_m3"].widget.is_localized = True
+        if not self.instance.transportadora:
+            self.initial["transportadora"] = controle.dados_controle(self.instance)["transportadora"] if self.instance.pk else ""
+
+    def clean_placa(self):
+        return self.cleaned_data["placa"].upper().replace("-", "").strip()
+
+    def clean_placa_carreta(self):
+        return self.cleaned_data["placa_carreta"].upper().replace("-", "").strip()
 
 
 # ------------------------------------------------------------------ cargas
